@@ -26,8 +26,29 @@ function pick<T>(rng: () => number, arr: readonly T[]): T {
   return arr[Math.floor(rng() * arr.length)];
 }
 
-function makeUid(prefix: string, rng: () => number): string {
-  return `${prefix}-${Math.floor(rng() * 1_000_000)}`;
+let uidCounter = 1;
+
+function makeUid(prefix: string, _rng?: () => number): string {
+  return `${prefix}-${uidCounter++}`;
+}
+
+function fmtSumTerms(nums: number[]): string {
+  const nonZero = nums.filter((n) => n !== 0);
+  if (nonZero.length === 0) return '0';
+  return nonZero
+    .map((n, idx) => {
+      if (idx === 0) return String(n);
+      return n > 0 ? `+ ${n}` : `- ${Math.abs(n)}`;
+    })
+    .join(' ');
+}
+
+function fmtLinearTerm(coeff: number, isFirst: boolean): string {
+  if (coeff === 0) return '';
+  const abs = Math.abs(coeff);
+  const mag = abs === 1 ? 'x' : `${abs}x`;
+  if (isFirst) return coeff < 0 ? `-${mag}` : mag;
+  return coeff < 0 ? `- ${mag}` : `+ ${mag}`;
 }
 
 function parenSigned(n: number): string {
@@ -85,7 +106,7 @@ export function generateSubstitutionQuestion(rng: () => number = Math.random): G
           `Square: (${x0})² = ${x0 * x0}`,
           `First term: ${a} × ${x0 * x0} = ${aTermVal}`,
           ...(b !== 0 ? [`Middle term: ${b} × (${x0}) = ${bTermVal}`] : []),
-          `Combine: ${aTermVal}${b !== 0 ? ` + (${bTermVal})` : ''}${c !== 0 ? ` + (${c})` : ''} = ${trueY}`,
+          `Combine: ${fmtSumTerms([aTermVal, ...(b !== 0 ? [bTermVal] : []), ...(c !== 0 ? [c] : [])])} = ${trueY}`,
         ],
       },
       {
@@ -162,7 +183,7 @@ export function generateSubstitutionQuestion(rng: () => number = Math.random): G
         `(${x0})² = ${x0 * x0}`,
         `${a} × ${x0 * x0} = ${a * x0 * x0}`,
         ...(b !== 0 ? [`${b} × (${x0}) = ${b * x0}`] : []),
-        `Sum: ${a * x0 * x0} + ${b * x0} + ${c} = ${trueY}`,
+        `Sum: ${fmtSumTerms([a * x0 * x0, b * x0, c])} = ${trueY}`,
       ],
     },
     {
@@ -289,7 +310,7 @@ export function generateFactorisingNFLQuestion(rng: () => number = Math.random):
         c,
         highlightXIntercepts: true,
         highlightVertex: true,
-        caption: `The solutions x = ${rootsSorted[0]} and x = ${rootsSorted[1]} are the x-intercepts of y = ${formatQuadraticExpanded(1, b, c, { lhs: '' })}.`,
+        caption: `The solutions x = ${rootsSorted[0]} and x = ${rootsSorted[1]} are the x-intercepts of y = ${formatQuadraticExpanded(1, b, c, { lhs: '' }).replace(/\^2/g, '²')}.`,
       },
     };
   }
@@ -428,7 +449,7 @@ export function generateFactorisingNFLQuestion(rng: () => number = Math.random):
       },
       placeholder: 'e.g. -2, 5',
       hint1: `Null Factor Law ONLY works when the right-hand side is 0. Move ${rhsConst} across first.`,
-      hint2: `Rewrite as ${formatQuadraticExpanded(1, b, c, { lhs: '', rhs: '0' })}, then factorise.`,
+      hint2: `Rewrite as $${formatQuadraticExpanded(1, b, c, { lhs: '', rhs: '0' })}$, then factorise.`,
       steps: [
         {
           id: 're-1',
@@ -456,7 +477,7 @@ export function generateFactorisingNFLQuestion(rng: () => number = Math.random):
         b,
         c,
         highlightXIntercepts: true,
-        caption: `The solutions match the x-intercepts of y = ${formatQuadraticExpanded(1, b, c, { lhs: '' })}.`,
+        caption: `The solutions match the x-intercepts of y = ${formatQuadraticExpanded(1, b, c, { lhs: '' }).replace(/\^2/g, '²')}.`,
       },
     };
   }
@@ -493,7 +514,7 @@ export function generateFactorisingNFLQuestion(rng: () => number = Math.random):
     },
     placeholder: 'e.g. -3/2, 4',
     hint1: `Multiply a × c = 2 × (${c}) = ${2 * c}. Find two numbers multiplying to ${2 * c} and adding to ${b}.`,
-    hint2: `Split ${b}x into ${m1}x ${m2 >= 0 ? `+ ${m2}x` : `- ${Math.abs(m2)}x`}, then factorise by grouping in pairs.`,
+    hint2: `Split ${fmtLinearTerm(b, true)} into ${fmtLinearTerm(m1, true)} ${fmtLinearTerm(m2, false)}, then factorise by grouping in pairs.`,
     steps: [
       {
         id: 'nm-1',
@@ -505,7 +526,7 @@ export function generateFactorisingNFLQuestion(rng: () => number = Math.random):
       {
         id: 'nm-2',
         title: 'Split the middle term and factor by grouping',
-        math: `2x^2 ${m2 >= 0 ? `+ ${m2}x` : `- ${Math.abs(m2)}x`} ${m1 >= 0 ? `+ ${m1}x` : `- ${Math.abs(m1)}x`} ${c >= 0 ? `+ ${c}` : `- ${Math.abs(c)}`} = 0`,
+        math: `2x^2 ${fmtLinearTerm(m2, false)} ${fmtLinearTerm(m1, false)} ${c >= 0 ? `+ ${c}` : `- ${Math.abs(c)}`} = 0`,
         explanation: 'Factor out 2x from the first pair and the constant from the second pair.',
         microSteps: [
           `First pair: 2x(${b2Sign.replace(/^\-\s*/, 'x - ').replace(/^\+\s*/, 'x + ')})`,
@@ -581,12 +602,12 @@ export function generateCompletingSquareQuestion(
         a === 1
           ? [
               `Group first three terms: (x ${halfB >= 0 ? `+ ${halfB}` : `- ${Math.abs(halfB)}`})²`,
-              `Combine constants: -${sq} + (${c}) = ${k}`,
+              `Combine constants: ${fmtSumTerms([-sq, c])} = ${k}`,
             ]
           : [
               `Group first three terms inside bracket: (x ${halfB >= 0 ? `+ ${halfB}` : `- ${Math.abs(halfB)}`})²`,
               `Multiply -1 through -${sq}: -(-${sq}) = +${sq}`,
-              `Combine constants: +${sq} + (${c}) = ${k}`,
+              `Combine constants: ${fmtSumTerms([sq, c])} = ${k}`,
             ],
       trap:
         a === -1
@@ -596,7 +617,7 @@ export function generateCompletingSquareQuestion(
     {
       id: 'cs-3',
       title: 'Read off turning point form y = a(x - h)² + k',
-      math: `${tpForm} \\quad \\implies \\quad \\text{Turning Point } ${colorTex(MATH_COLORS.h, String(h))} \\text{ and } ${colorTex(MATH_COLORS.k, String(k))}:\\; ${formatCoordinate(h, k)}`,
+      math: `${tpForm} \\quad \\implies \\quad h = ${colorTex(MATH_COLORS.h, String(h))},\\; k = ${colorTex(MATH_COLORS.k, String(k))} \\implies \\text{TP } ${formatCoordinate(h, k)}`,
       explanation: `Set the bracket equal to 0 to find the x-coordinate h = ${h}; the outside constant is k = ${k}.`,
     },
   ];
@@ -619,7 +640,7 @@ export function generateCompletingSquareQuestion(
     },
     placeholder: 'e.g. (2, -5)',
     hint1: `Take half of the x-coefficient (${a === -1 ? bInner : b}), square it, then add and subtract it.`,
-    hint2: `The turning point form becomes ${formatTurningPointForm(a, h, k)}. Set the bracket to 0 for h!`,
+    hint2: `The turning point form becomes $${formatTurningPointForm(a, h, k)}$. Set the bracket to 0 for h!`,
     steps,
     finalAnswerMath: `\\text{Turning point } ${formatCoordinate(h, k)}`,
     graph: {
@@ -679,12 +700,12 @@ export function generateDiscriminantFormulaQuestion(
         {
           id: 'd-2',
           title: 'Substitute into Δ = b² - 4ac',
-          math: `\\Delta = (${b})^2 - 4(${a})(${c}) = ${b * b} - (${4 * a * c}) = ${d}`,
+          math: `\\Delta = (${b})^2 - 4(${a})(${c}) = ${b * b} ${4 * a * c < 0 ? `+ ${Math.abs(4 * a * c)}` : `- ${4 * a * c}`} = ${d}`,
           explanation: 'Evaluate the square first, then subtract 4ac.',
           microSteps: [
             `b² = (${b})² = ${b * b}`,
             `4ac = 4 × (${a}) × (${c}) = ${4 * a * c}`,
-            `Δ = ${b * b} - (${4 * a * c}) = ${d}`,
+            `Δ = ${b * b} ${4 * a * c < 0 ? `+ ${Math.abs(4 * a * c)}` : `- ${4 * a * c}`} = ${d}`,
           ],
           trap: 'Double negative alert: subtracting a negative 4ac becomes addition!',
         },
@@ -743,7 +764,7 @@ export function generateDiscriminantFormulaQuestion(
       microSteps: [
         `b² = (${b})² = ${b * b}`,
         `4ac = 4 × (${a}) × (${c}) = ${4 * a * c}`,
-        `Δ = ${b * b} - (${4 * a * c}) = ${d}`,
+        `Δ = ${b * b} ${4 * a * c < 0 ? `+ ${Math.abs(4 * a * c)}` : `- ${4 * a * c}`} = ${d}`,
       ],
     },
     ...(d < 0
@@ -763,7 +784,10 @@ export function generateDiscriminantFormulaQuestion(
             title: 'Substitute into the Quadratic Formula',
             math: `x = \\frac{-(${b}) \\pm \\sqrt{${d}}}{2(${a})} = \\frac{${-b} \\pm \\sqrt{${d}}}{${2 * a}}`,
             explanation: 'Remember that -b means the opposite sign of b!',
-            trap: `If b is negative (${b}), then -b becomes +${-b}.`,
+            trap:
+              b < 0
+                ? `If b is negative (${b}), then -b becomes +${-b}.`
+                : `Since b is positive (${b}), -b becomes ${-b}.`,
           },
           {
             id: 'qf-3',
@@ -801,6 +825,10 @@ export function generateDiscriminantFormulaQuestion(
       canonical,
       rootsValues: roots,
       noRealSolutions: d < 0,
+      preferExactNotice:
+        d > 0 && surd.radicand > 1
+          ? `Leave roots in exact surd form (${canonical}) rather than rounded decimals for VCE Exam 1.`
+          : undefined,
       diagnostics:
         roots.length === 2
           ? {
@@ -814,7 +842,9 @@ export function generateDiscriminantFormulaQuestion(
     hint2:
       d < 0
         ? 'Since Δ < 0, think about √(negative) — are there any real solutions?'
-        : `Substitute into x = (${-b} ± √${d}) / ${2 * a} and simplify completely.`,
+        : d === 0
+          ? `Since Δ = 0, √0 = 0 so x = ${-b} / ${2 * a} gives one repeated solution.`
+          : `Substitute into x = (${-b} ± √${d}) / ${2 * a} and simplify completely.`,
     steps,
     finalAnswerMath: finalLatex,
     graph: {
@@ -826,7 +856,9 @@ export function generateDiscriminantFormulaQuestion(
       caption:
         d < 0
           ? 'No x-intercepts because Δ < 0.'
-          : `Parabola cuts the x-axis at the exact solutions.`,
+          : d === 0
+            ? 'Δ = 0: the parabola touches the x-axis at the single repeated root.'
+            : 'Parabola cuts the x-axis at the two exact solutions.',
     },
   };
 }

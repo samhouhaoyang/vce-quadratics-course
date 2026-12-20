@@ -4,16 +4,17 @@ import { MathDisplay, MathInline } from '../common/MathText';
 
 export const VisualCompletingSquare: React.FC = () => {
   const [b, setB] = useState<number>(6);
-  const [step, setStep] = useState<number>(4);
+  const [step, setStep] = useState<number>(1);
 
   const half = b / 2;
   const halfSq = half * half;
 
-  // Visual geometry pixel sizes
-  const xPx = 128;
-  const stripPx = 18 * half;
+  // Visual geometry pixel sizes — Step 1 width is exact 2 * stripPx (area conserved!)
+  const xPx = 120;
+  const stripPx = Math.max(28, 16 * half);
   const originX = 36;
   const originY = 36;
+  const cornerFontSize = stripPx <= 32 ? 10 : 12;
 
   return (
     <div className="card">
@@ -38,7 +39,8 @@ export const VisualCompletingSquare: React.FC = () => {
                 <button
                   key={val}
                   type="button"
-                  className={`symbol-chip`}
+                  aria-pressed={b === val}
+                  className="symbol-chip"
                   style={{
                     background: b === val ? 'var(--ink-primary)' : '#fff',
                     color: b === val ? '#fff' : 'var(--ink-primary)',
@@ -63,6 +65,7 @@ export const VisualCompletingSquare: React.FC = () => {
                 <button
                   key={item.s}
                   type="button"
+                  aria-pressed={step === item.s}
                   className={`choice-btn ${step === item.s ? 'selected' : ''}`}
                   onClick={() => setStep(item.s)}
                 >
@@ -70,6 +73,16 @@ export const VisualCompletingSquare: React.FC = () => {
                 </button>
               ))}
             </div>
+            {step < 4 && (
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ marginTop: '10px', width: '100%' }}
+                onClick={() => setStep((s) => Math.min(4, s + 1))}
+              >
+                Next Step ({step}/4) →
+              </button>
+            )}
           </div>
 
           <div className="step-math-box">
@@ -117,7 +130,12 @@ export const VisualCompletingSquare: React.FC = () => {
 
         {/* SVG Geometric Tile Diagram */}
         <div className="svg-graph-card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          <svg viewBox="0 0 340 330" style={{ width: '100%', maxWidth: '340px', height: 'auto' }}>
+          <svg
+            viewBox="0 0 340 310"
+            role="img"
+            aria-label={`Geometric completing the square diagram for x squared plus ${b}x, step ${step} of 4`}
+            style={{ width: '100%', maxWidth: '340px', height: 'auto' }}
+          >
             {/* Main x by x square */}
             <rect
               x={originX}
@@ -147,18 +165,18 @@ export const VisualCompletingSquare: React.FC = () => {
 
             {step === 1 ? (
               <>
-                {/* Single b*x rectangle */}
+                {/* Single b*x rectangle — exact width = 2 * stripPx to conserve area */}
                 <rect
                   x={originX + xPx}
                   y={originY}
-                  width={stripPx * 1.4}
+                  width={stripPx * 2}
                   height={xPx}
                   fill="#FEF3C7"
                   stroke="#D97706"
                   strokeWidth="2"
                 />
                 <text
-                  x={originX + xPx + (stripPx * 1.4) / 2}
+                  x={originX + xPx + stripPx}
                   y={originY + xPx / 2 + 5}
                   textAnchor="middle"
                   fontSize="14"
@@ -168,7 +186,7 @@ export const VisualCompletingSquare: React.FC = () => {
                   {b}x
                 </text>
                 <text
-                  x={originX + xPx + (stripPx * 1.4) / 2}
+                  x={originX + xPx + stripPx}
                   y={originY - 10}
                   textAnchor="middle"
                   fontSize="13"
@@ -257,12 +275,37 @@ export const VisualCompletingSquare: React.FC = () => {
                   x={originX + xPx + stripPx / 2}
                   y={originY + xPx + stripPx / 2 + 4}
                   textAnchor="middle"
-                  fontSize="12"
+                  fontSize={cornerFontSize}
                   fontWeight="700"
                   fill={step >= 3 ? '#065F46' : '#64748B'}
                 >
                   {step >= 3 ? `${half}²=${halfSq}` : '?'}
                 </text>
+                {step === 4 && (
+                  <g>
+                    <rect
+                      x={originX + xPx}
+                      y={originY + xPx + stripPx + 18}
+                      width={Math.max(76, stripPx + 22)}
+                      height={32}
+                      rx={6}
+                      fill="#FEF2F2"
+                      stroke="#DC2626"
+                      strokeWidth="1.6"
+                      strokeDasharray="4 3"
+                    />
+                    <text
+                      x={originX + xPx + Math.max(76, stripPx + 22) / 2}
+                      y={originY + xPx + stripPx + 39}
+                      textAnchor="middle"
+                      fontSize="12"
+                      fontWeight="700"
+                      fill="#991B1B"
+                    >
+                      − {halfSq} outside
+                    </text>
+                  </g>
+                )}
               </>
             )}
           </svg>

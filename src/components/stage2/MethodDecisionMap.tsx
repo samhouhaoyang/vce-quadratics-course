@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { GitBranch } from 'lucide-react';
-import { MathInline } from '../common/MathText';
+import { RichMathText } from '../common/MathText';
 
 interface DecisionNode {
   id: string;
@@ -96,7 +96,7 @@ export const MethodDecisionMap: React.FC = () => {
         </div>
         <div style={{ fontSize: '13.5px' }}>
           <strong>Quick example:</strong>{' '}
-          <MathInline math={active.example.replace(/\$/g, '')} />
+          <RichMathText text={active.example} />
         </div>
       </div>
     </div>

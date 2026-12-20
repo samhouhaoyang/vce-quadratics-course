@@ -97,6 +97,38 @@ export function formatQuadraticExpanded(
   return lhs ? `${lhs} ${expr}` : expr;
 }
 
+export function latexToPlainMath(latex: string): string {
+  let s = latex;
+  // Unwrap nested \textcolor{...}{...}, \text{...}, and \underbrace{...}_{...}
+  for (let i = 0; i < 4; i++) {
+    s = s
+      .replace(/\\textcolor\{[^}]*\}\{([^{}]*)\}/g, '$1')
+      .replace(/\\text\{([^{}]*)\}/g, '$1')
+      .replace(/\\underbrace\{([^{}]*)\}_\{[^{}]*\}/g, '$1')
+      .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, (_m, n: string, d: string) => {
+        const nWrap = /[+\-\s]/.test(n.trim()) ? `(${n.trim()})` : n.trim();
+        const dWrap = /[+\-\s]/.test(d.trim()) ? `(${d.trim()})` : d.trim();
+        return `${nWrap}/${dWrap}`;
+      })
+      .replace(/\\sqrt\{([^{}]*)\}/g, '√$1');
+  }
+  return s
+    .replace(/\\left|\\right/g, '')
+    .replace(/\\pm/g, '±')
+    .replace(/\\times|\\cdot/g, '×')
+    .replace(/\\Longrightarrow|\\implies/g, '→')
+    .replace(/\\neq/g, '≠')
+    .replace(/\\le/g, '≤')
+    .replace(/\\ge/g, '≥')
+    .replace(/\\Delta/g, 'Δ')
+    .replace(/\\quad|\\qquad|\\;|\\,|\\!/g, ' ')
+    .replace(/\^2\b/g, '²')
+    .replace(/\\\\/g, '; ')
+    .replace(/[{}]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function formatTurningPointForm(
   a: number,
   h: number,
@@ -107,6 +139,12 @@ export function formatTurningPointForm(
   const aClean = cleanZero(a);
   const hClean = cleanZero(h);
   const kClean = cleanZero(k);
+
+  if (aClean === 0) {
+    const kStr = formatNumber(kClean);
+    const kText = colorCoded ? colorTex(MATH_COLORS.k, kStr) : kStr;
+    return lhs ? `${lhs} ${kText}` : kText;
+  }
 
   let aPrefix = '';
   if (aClean === -1) {
@@ -147,6 +185,12 @@ export function formatFactorisedForm(
   const aClean = cleanZero(a);
   const r1Clean = cleanZero(r1);
   const r2Clean = cleanZero(r2);
+
+  if (aClean === 0) {
+    const zeroText = colorCoded ? colorTex(MATH_COLORS.a, '0') : '0';
+    if (rhs !== undefined) return `${zeroText} = ${rhs}`;
+    return lhs ? `${lhs} ${zeroText}` : zeroText;
+  }
 
   let aPrefix = '';
   if (aClean === -1) {
@@ -209,6 +253,10 @@ export function formatExactFractionOrInt(num: number, den: number): string {
  * Formats exact real roots of integer-coefficient ax^2 + bx + c = 0 in simplest VCE form.
  */
 export function formatExactQuadRootsLatex(a: number, b: number, c: number): string {
+  if (Math.abs(a) < 1e-12) {
+    if (Math.abs(b) < 1e-12) return '\\text{No real solutions}';
+    return `x = ${formatFractionLatex(-c, b)}`;
+  }
   const d = discriminant(a, b, c);
   if (d < 0) {
     return '\\text{No real solutions}';
@@ -219,9 +267,13 @@ export function formatExactQuadRootsLatex(a: number, b: number, c: number): stri
 
   const surd = simplifySurd(d);
   if (surd.radicand === 1) {
-    // Rational roots
-    const f1 = formatFractionLatex(-b - surd.coeff, 2 * a);
-    const f2 = formatFractionLatex(-b + surd.coeff, 2 * a);
+    // Rational roots sorted ascending
+    const fracs = [
+      simplifyFraction(-b - surd.coeff, 2 * a),
+      simplifyFraction(-b + surd.coeff, 2 * a),
+    ].sort((u, v) => u.num / u.den - v.num / v.den);
+    const f1 = formatFractionLatex(fracs[0].num, fracs[0].den);
+    const f2 = formatFractionLatex(fracs[1].num, fracs[1].den);
     return f1 === f2 ? `x = ${f1}` : `x = ${f1},\\; x = ${f2}`;
   }
 
@@ -262,6 +314,11 @@ export function formatExactQuadRootsLatex(a: number, b: number, c: number): stri
  * Formats canonical ASCII representation for a root list (used as AnswerSpec.canonical).
  */
 export function formatExactQuadRootsCanonical(a: number, b: number, c: number): string {
+  if (Math.abs(a) < 1e-12) {
+    if (Math.abs(b) < 1e-12) return 'No real solutions';
+    const f = simplifyFraction(-c, b);
+    return f.den === 1 ? String(f.num) : `${f.num}/${f.den}`;
+  }
   const d = discriminant(a, b, c);
   if (d < 0) {
     return 'No real solutions';
@@ -272,10 +329,12 @@ export function formatExactQuadRootsCanonical(a: number, b: number, c: number): 
   }
   const surd = simplifySurd(d);
   if (surd.radicand === 1) {
-    const f1 = simplifyFraction(-b - surd.coeff, 2 * a);
-    const f2 = simplifyFraction(-b + surd.coeff, 2 * a);
-    const s1 = f1.den === 1 ? String(f1.num) : `${f1.num}/${f1.den}`;
-    const s2 = f2.den === 1 ? String(f2.num) : `${f2.num}/${f2.den}`;
+    const fracs = [
+      simplifyFraction(-b - surd.coeff, 2 * a),
+      simplifyFraction(-b + surd.coeff, 2 * a),
+    ].sort((u, v) => u.num / u.den - v.num / v.den);
+    const s1 = fracs[0].den === 1 ? String(fracs[0].num) : `${fracs[0].num}/${fracs[0].den}`;
+    const s2 = fracs[1].den === 1 ? String(fracs[1].num) : `${fracs[1].num}/${fracs[1].den}`;
     return `${s1}, ${s2}`;
   }
 

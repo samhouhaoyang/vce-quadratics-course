@@ -24,6 +24,10 @@ export const WordProblemsPanel: React.FC<WordProblemsPanelProps> = ({
 
   const problem = WORD_PROBLEMS[idx];
   const solvedCount = WORD_PROBLEMS.filter((wp) => solvedMap[wp.id]).length;
+  const revealGraphAnswers =
+    !!solvedMap[problem.id] ||
+    problem.parts.every((p) => results[p.id]?.isCorrect) ||
+    problem.parts.some((p) => solutionsOpen[p.id]);
 
   const handleCheckPart = (partId: string) => {
     const part = problem.parts.find((p) => p.id === partId);
@@ -103,7 +107,16 @@ export const WordProblemsPanel: React.FC<WordProblemsPanelProps> = ({
 
                 <MathInputBar
                   value={inputs[part.id] ?? ''}
-                  onChange={(val) => setInputs((prev) => ({ ...prev, [part.id]: val }))}
+                  onChange={(val) => {
+                    setInputs((prev) => ({ ...prev, [part.id]: val }));
+                    if (results[part.id]) {
+                      setResults((prev) => {
+                        const copy = { ...prev };
+                        delete copy[part.id];
+                        return copy;
+                      });
+                    }
+                  }}
                   onSubmit={() => handleCheckPart(part.id)}
                   placeholder={part.placeholder}
                 />
@@ -162,7 +175,24 @@ export const WordProblemsPanel: React.FC<WordProblemsPanelProps> = ({
         </div>
 
         <div>
-          <SvgParabolaGraph {...problem.graph} />
+          <SvgParabolaGraph
+            a={problem.graph.a}
+            b={problem.graph.b}
+            c={problem.graph.c}
+            xMin={problem.graph.xMin}
+            xMax={problem.graph.xMax}
+            yMin={problem.graph.yMin}
+            yMax={problem.graph.yMax}
+            highlightVertex={revealGraphAnswers && problem.graph.highlightVertex}
+            highlightYIntercept={revealGraphAnswers && problem.graph.highlightYIntercept}
+            highlightXIntercepts={revealGraphAnswers && problem.graph.highlightXIntercepts}
+            extraPoints={revealGraphAnswers ? problem.graph.extraPoints : []}
+            caption={
+              revealGraphAnswers
+                ? problem.graph.caption
+                : 'Use the equation to compute the key values — markers appear once solved or when working is shown.'
+            }
+          />
         </div>
       </div>
     </div>

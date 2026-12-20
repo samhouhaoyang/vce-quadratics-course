@@ -50,7 +50,7 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
   },
   {
     term: 'Intercept ($x$-intercept and $y$-intercept)',
-    meaning: 'Where the graph crosses an axis. For the $y$-intercept, set $x = 0$. For $x$-intercepts, set $y = 0$.',
+    meaning: 'Where the graph meets (crosses or touches) an axis. For the $y$-intercept, set $x = 0$. For $x$-intercepts, set $y = 0$.',
   },
   {
     term: 'Coefficient & Constant Term',
@@ -77,7 +77,7 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
   {
     term: 'Surd & Exact Value',
     vceNote: 'VCE Exam 1 Default',
-    meaning: 'A surd is an unsimplified square root like $\\sqrt{5}$ or $2\\sqrt{3}$. VCE expects exact values (e.g. $2 \\pm \\sqrt{5}$) rather than rounded decimals unless told otherwise.',
+    meaning: 'A surd is a root (such as $\\sqrt{5}$ or $2\\sqrt{3}$) that cannot be simplified to a rational number (integer or fraction). VCE Exam 1 expects simplified exact values (e.g. $\\sqrt{12} = 2\\sqrt{3}$, $2 \\pm \\sqrt{5}$) rather than rounded decimals unless told otherwise.',
   },
   {
     term: 'Substitution',

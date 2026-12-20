@@ -39,14 +39,15 @@ export function simplifyFraction(num: number, den: number): Fraction {
 }
 
 export function simplifySurd(n: number): SimplifiedSurd {
-  if (n < 0) {
+  const n0 = cleanZero(n);
+  if (n0 < 0) {
     throw new Error('Cannot take real square root of a negative integer');
   }
-  if (n === 0) {
+  if (n0 === 0) {
     return { coeff: 0, radicand: 1 };
   }
   let coeff = 1;
-  let radicand = Math.round(n);
+  let radicand = Math.round(n0);
   for (let factor = 2; factor * factor <= radicand; factor++) {
     while (radicand % (factor * factor) === 0) {
       coeff *= factor;
@@ -65,12 +66,19 @@ export function discriminant(a: number, b: number, c: number): number {
 }
 
 export function turningPoint(a: number, b: number, c: number): { h: number; k: number } {
+  if (Math.abs(a) < 1e-12) {
+    throw new Error('Quadratic coefficient a cannot be zero for turningPoint');
+  }
   const h = cleanZero(-b / (2 * a));
   const k = cleanZero(evalQuadratic(a, b, c, h));
   return { h, k };
 }
 
 export function exactRoots(a: number, b: number, c: number): number[] {
+  if (Math.abs(a) < 1e-12) {
+    if (Math.abs(b) < 1e-12) return [];
+    return [cleanZero(-c / b)];
+  }
   const d = discriminant(a, b, c);
   if (d < -1e-12) {
     return [];

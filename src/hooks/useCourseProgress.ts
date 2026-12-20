@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { latexToPlainMath } from '../math/format';
 import { CourseProgressState, PracticeSkillId } from '../types/course';
 
 const STORAGE_KEY = 'vce_quadratics_progress_v1';
@@ -224,7 +225,7 @@ export function useCourseProgress() {
         lines.push('', 'RECENT TRICKY QUESTIONS TO REVIEW WITH TUTOR:');
         progress.missedLog.slice(0, 6).forEach((m, i) => {
           lines.push(
-            `${i + 1}. [${m.skillLabel}] ${m.promptSummary} | Answered: "${m.studentAnswer}" | Expected: "${m.expectedAnswer}"`
+            `${i + 1}. [${m.skillLabel}] ${latexToPlainMath(m.promptSummary)} | Answered: "${m.studentAnswer}" | Expected: "${m.expectedAnswer}"`
           );
         });
       }
@@ -273,7 +274,7 @@ export function useCourseProgress() {
               .slice(0, 8)
               .map(
                 (m) =>
-                  `<li><strong>${escapeHtml(m.skillLabel)}</strong> — ${escapeHtml(m.promptSummary)}<br/>Student answered: <code>${escapeHtml(m.studentAnswer)}</code> | Expected: <code>${escapeHtml(m.expectedAnswer)}</code></li>`
+                  `<li><strong>${escapeHtml(m.skillLabel)}</strong> — ${escapeHtml(latexToPlainMath(m.promptSummary))}<br/>Student answered: <code>${escapeHtml(m.studentAnswer)}</code> | Expected: <code>${escapeHtml(m.expectedAnswer)}</code></li>`
               )
               .join('')}</ul>`;
 
@@ -319,11 +320,12 @@ export function useCourseProgress() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `quadratics-progress-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.html`;
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'student';
+      a.download = `quadratics-progress-${slug}.html`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
     [progress]
   );

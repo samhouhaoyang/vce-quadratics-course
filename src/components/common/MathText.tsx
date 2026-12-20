@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import katex from 'katex';
 
 function renderKatexHtml(latex: string, displayMode: boolean): string {
@@ -14,7 +14,7 @@ export const MathInline: React.FC<{ math: string; className?: string }> = ({
   math,
   className = '',
 }) => {
-  const html = renderKatexHtml(math, false);
+  const html = useMemo(() => renderKatexHtml(math, false), [math]);
   return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
 };
 
@@ -22,13 +22,31 @@ export const MathDisplay: React.FC<{ math: string; className?: string }> = ({
   math,
   className = '',
 }) => {
-  const html = renderKatexHtml(math, true);
+  const html = useMemo(() => renderKatexHtml(math, true), [math]);
   return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
 };
 
+function renderInlineMarkdown(text: string, keyPrefix: number): React.ReactNode[] {
+  const segments = text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g);
+  return segments.map((seg, i) => {
+    const key = `${keyPrefix}-${i}`;
+    if (seg.startsWith('**') && seg.endsWith('**') && seg.length > 4) {
+      return <strong key={key}>{seg.slice(2, -2)}</strong>;
+    }
+    if (seg.startsWith('`') && seg.endsWith('`') && seg.length > 2) {
+      return (
+        <code key={key} className="inline-code">
+          {seg.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={key}>{seg}</React.Fragment>;
+  });
+}
+
 /**
- * Renders plain prose mixed with $$...$$ display math and $...$ inline math.
- * Supports \$ for literal dollar signs.
+ * Renders plain prose mixed with $$...$$ display math, $...$ inline math,
+ * **bold**, and `code`. Supports \$ for literal dollar signs.
  */
 export const RichMathText: React.FC<{ text: string; className?: string }> = ({
   text,
@@ -50,7 +68,11 @@ export const RichMathText: React.FC<{ text: string; className?: string }> = ({
           const expr = part.slice(1, -1).replaceAll(ESC, '$');
           return <MathInline key={idx} math={expr} />;
         }
-        return <React.Fragment key={idx}>{part.replaceAll(ESC, '$')}</React.Fragment>;
+        return (
+          <React.Fragment key={idx}>
+            {renderInlineMarkdown(part.replaceAll(ESC, '$'), idx)}
+          </React.Fragment>
+        );
       })}
     </span>
   );

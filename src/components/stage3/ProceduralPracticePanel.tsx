@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Lightbulb, RefreshCw } from 'lucide-react';
 import { checkAnswer } from '../../math/answerParser';
+import { latexToPlainMath } from '../../math/format';
 import { generateQuestionForSkill } from '../../math/generators';
 import { AnswerCheckResult, GeneratedQuestion, PracticeSkillId } from '../../types/course';
 import { MathInputBar } from '../common/MathInputBar';
@@ -48,9 +49,12 @@ export const ProceduralPracticePanel: React.FC<ProceduralPracticePanelProps> = (
   const handleCheck = () => {
     const res = checkAnswer(input, question.answerSpec);
     setResult(res);
-    if (!hasRecordedCurrent && input.trim()) {
+    const isUnparseable =
+      res.tone === 'warning' &&
+      (res.feedback.startsWith('Could not') || res.feedback.startsWith('Enter a coordinate'));
+    if (!hasRecordedCurrent && input.trim() && !isUnparseable) {
       onRecordAttempt(skillId, res.isCorrect, {
-        promptSummary: `${question.tag}: ${question.promptMath}`,
+        promptSummary: `${question.tag}: ${latexToPlainMath(question.promptMath)}`,
         studentAnswer: input.trim(),
         expectedAnswer: question.answerSpec.canonical,
       });
@@ -60,7 +64,9 @@ export const ProceduralPracticePanel: React.FC<ProceduralPracticePanelProps> = (
 
   const advanceHint = () => {
     if (hintLevel < 3) {
-      onRecordHint(skillId);
+      if (!result?.isCorrect) {
+        onRecordHint(skillId);
+      }
       setHintLevel((h) => Math.min(3, h + 1) as 0 | 1 | 2 | 3);
     }
   };
@@ -124,7 +130,7 @@ export const ProceduralPracticePanel: React.FC<ProceduralPracticePanelProps> = (
                 setResult(res);
                 if (!hasRecordedCurrent) {
                   onRecordAttempt(skillId, res.isCorrect, {
-                    promptSummary: `${question.tag}: ${question.prompt}`,
+                    promptSummary: `${question.tag}: ${question.prompt} (${latexToPlainMath(question.promptMath)})`,
                     studentAnswer: opt,
                     expectedAnswer: question.answerSpec.canonical,
                   });
@@ -139,10 +145,15 @@ export const ProceduralPracticePanel: React.FC<ProceduralPracticePanelProps> = (
       ) : (
         <MathInputBar
           value={input}
-          onChange={setInput}
+          onChange={(val) => {
+            setInput(val);
+            if (result) setResult(null);
+          }}
           onSubmit={handleCheck}
           placeholder={question.placeholder}
-          showNoSolutionChip={question.skillId === 'discriminantFormula'}
+          showNoSolutionChip={
+            question.skillId === 'discriminantFormula' && question.answerSpec.type === 'roots'
+          }
         />
       )}
 

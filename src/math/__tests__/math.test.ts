@@ -17,6 +17,7 @@ import {
   formatLinear,
   formatQuadraticExpanded,
   formatTurningPointForm,
+  latexToPlainMath,
 } from '../format';
 import {
   generateCompletingSquareQuestion,
@@ -38,8 +39,38 @@ function assertCleanLatex(latex: string) {
   expect(latex).not.toContain('+ -');
   expect(latex).not.toContain('- -');
   expect(latex).not.toContain('+ 0x');
+  expect(latex).not.toContain('+-');
   expect(latex).not.toContain('NaN');
   expect(latex).not.toContain('undefined');
+}
+
+function assertCleanQuestionText(q: {
+  promptMath: string;
+  finalAnswerMath: string;
+  hint1: string;
+  hint2: string;
+  steps: { math: string; explanation: string; microSteps?: string[]; trap?: string }[];
+  graph?: { caption?: string };
+}) {
+  assertCleanLatex(q.promptMath);
+  assertCleanLatex(q.finalAnswerMath);
+  assertCleanLatex(q.hint1);
+  assertCleanLatex(q.hint2);
+  if (q.graph?.caption) {
+    assertCleanLatex(q.graph.caption);
+    expect(q.graph.caption).not.toContain('\\textcolor');
+  }
+  for (const s of q.steps) {
+    assertCleanLatex(s.math);
+    expect(s.explanation).not.toMatch(/b is negative \([^-\)]/);
+    if (s.trap) {
+      assertCleanLatex(s.trap);
+      expect(s.trap).not.toMatch(/b is negative \([^-\)]/);
+    }
+    for (const m of s.microSteps ?? []) {
+      assertCleanLatex(m);
+    }
+  }
 }
 
 describe('algebra helpers', () => {
@@ -105,6 +136,21 @@ describe('formatters produce clean LaTeX without sign artefacts', () => {
     // 2x^2 - 4x - 3 = 0 -> (4 ± 2sqrt10)/4 = (2 ± sqrt10)/2
     expect(formatExactQuadRootsLatex(2, -4, -3)).toBe('x = \\frac{2 \\pm \\sqrt{10}}{2}');
     expect(formatExactQuadRootsCanonical(2, -4, -3)).toBe('(2 ± √10)/2');
+
+    // a < 0 rational roots sorted ascending
+    expect(formatExactQuadRootsLatex(-1, 0, 4)).toBe('x = -2,\\; x = 2');
+    expect(formatExactQuadRootsCanonical(-1, 0, 4)).toBe('-2, 2');
+  });
+
+  it('handles a = 0 gracefully and converts LaTeX to plain math cleanly', () => {
+    expect(formatTurningPointForm(0, 2, -3)).toBe('y = -3');
+    expect(formatFactorisedForm(0, -1, 3)).toBe('y = 0');
+    expect(formatFactorisedForm(0, -1, 3, { lhs: '' })).toBe('0');
+    expect(simplifySurd(-1e-15)).toEqual({ coeff: 0, radicand: 1 });
+    expect(exactRoots(0, 2, -6)).toEqual([3]);
+    expect(
+      latexToPlainMath('y = \\textcolor{#E11D48}{2}x^2 - \\frac{3}{2}x + \\sqrt{5}')
+    ).toBe('y = 2x² - 3/2x + √5');
   });
 });
 
@@ -115,8 +161,37 @@ describe('answerParser & smart diagnostics', () => {
     expect(parseNumberExpr('(3 - sqrt(7))/2')).toBeCloseTo((3 - Math.sqrt(7)) / 2);
     expect(parseCoordinate(' ( -2 , 7/2 ) ')).toEqual([-2, 3.5]);
 
+    // Precedence & Wave 1 edge cases
+    expect(parseNumberExpr('-2^2')).toBe(-4);
+    expect(parseNumberExpr('(-2)^2')).toBe(4);
+    expect(parseNumberExpr('-2^2 + 1')).toBe(-3);
+    expect(parseNumberExpr('2^-3')).toBeCloseTo(0.125);
+    expect(parseNumberExpr('sqrt(4)^2')).toBeCloseTo(4);
+    expect(parseNumberExpr('-sqrt(4)^2')).toBeCloseTo(-4);
+    expect(parseNumberExpr('2+-3')).toBe(-1);
+    expect(parseNumberExpr('1 1/2')).toBeCloseTo(1.5);
+    expect(parseNumberExpr('-1 1/2')).toBeCloseTo(-1.5);
+    expect(parseNumberExpr('2 3')).toBeNull();
+    expect(parseNumberExpr('2++2')).toBeNull();
+    expect(parseNumberExpr('AUD 3,920')).toBe(3920);
+    expect(parseNumberExpr('t = 3 s')).toBe(3);
+
     const roots = parseRootList('x = 3 or x = -2');
     expect(roots.values).toEqual([-2, 3]);
+    expect(parseRootList('no solution').isNoSolution).toBe(true);
+    expect(parseRootList('no roots').isNoSolution).toBe(true);
+    expect(parseRootList('dne').isNoSolution).toBe(true);
+    expect(parseRootList('{-3, 3}').values).toEqual([-3, 3]);
+    expect(parseRootList('(-3, 3)')).toEqual({
+      isNoSolution: false,
+      values: [-3, 3],
+      wrappedInParens: true,
+    });
+    expect(parseRootList('2, ,').values).toBeNull();
+    expect(parseRootList('2 +/- 3').values).toEqual([-1, 5]);
+    expect(parseRootList('2+-3').values).toEqual([-1]);
+    expect(parseRootList('2 3').values).toBeNull();
+    expect(parseRootList('3 -2').values).toBeNull();
 
     const pmRoots = parseRootList('2 ± √5');
     expect(pmRoots.values?.length).toBe(2);
@@ -159,8 +234,7 @@ describe('procedural generators maintain invariants over 200 runs each', () => {
     const rng = makeSeededRng(101);
     for (let i = 0; i < 200; i++) {
       const q = generateSubstitutionQuestion(rng);
-      assertCleanLatex(q.promptMath);
-      assertCleanLatex(q.finalAnswerMath);
+      assertCleanQuestionText(q);
       expect(checkAnswer(q.answerSpec.canonical, q.answerSpec).isCorrect).toBe(true);
     }
   });
@@ -169,8 +243,7 @@ describe('procedural generators maintain invariants over 200 runs each', () => {
     const rng = makeSeededRng(202);
     for (let i = 0; i < 200; i++) {
       const q = generateFactorisingNFLQuestion(rng);
-      assertCleanLatex(q.promptMath);
-      assertCleanLatex(q.finalAnswerMath);
+      assertCleanQuestionText(q);
       expect(checkAnswer(q.answerSpec.canonical, q.answerSpec).isCorrect).toBe(true);
       const { a, b, c } = q.graph!;
       for (const r of q.answerSpec.rootsValues ?? []) {
@@ -183,8 +256,7 @@ describe('procedural generators maintain invariants over 200 runs each', () => {
     const rng = makeSeededRng(303);
     for (let i = 0; i < 200; i++) {
       const q = generateCompletingSquareQuestion(rng);
-      assertCleanLatex(q.promptMath);
-      assertCleanLatex(q.finalAnswerMath);
+      assertCleanQuestionText(q);
       expect(checkAnswer(q.answerSpec.canonical, q.answerSpec).isCorrect).toBe(true);
       const { a, b, c } = q.graph!;
       const tp = turningPoint(a, b, c);
@@ -196,8 +268,7 @@ describe('procedural generators maintain invariants over 200 runs each', () => {
     const rng = makeSeededRng(404);
     for (let i = 0; i < 200; i++) {
       const q = generateDiscriminantFormulaQuestion(rng);
-      assertCleanLatex(q.promptMath);
-      assertCleanLatex(q.finalAnswerMath);
+      assertCleanQuestionText(q);
       expect(checkAnswer(q.answerSpec.canonical, q.answerSpec).isCorrect).toBe(true);
       const { a, b, c } = q.graph!;
       if (q.answerSpec.type === 'roots') {
@@ -212,7 +283,7 @@ describe('procedural generators maintain invariants over 200 runs each', () => {
     const rng = makeSeededRng(505);
     for (let i = 0; i < 200; i++) {
       const q = generateSketchingQuestion(rng);
-      assertCleanLatex(q.promptMath);
+      assertCleanQuestionText(q);
       expect(checkAnswer(q.answerSpec.canonical, q.answerSpec).isCorrect).toBe(true);
       const t = q.sketchTruth!;
       expect(Math.abs(t.h)).toBeLessThanOrEqual(6);

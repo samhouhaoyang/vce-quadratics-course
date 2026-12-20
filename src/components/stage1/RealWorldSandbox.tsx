@@ -6,18 +6,23 @@ import { SvgParabolaGraph } from '../common/SvgParabolaGraph';
 
 export const RealWorldSandbox: React.FC = () => {
   const [startHeight, setStartHeight] = useState<number>(1.5);
-  const [upSpeed, setUpSpeed] = useState<number>(8);
-  const [gravityHalf, setGravityHalf] = useState<number>(-2);
-  const [timeT, setTimeT] = useState<number>(2);
+  const [upSpeed, setUpSpeed] = useState<number>(10);
+  const [gravityHalf, setGravityHalf] = useState<number>(-4.5);
+  const [timeT, setTimeT] = useState<number>(1.1);
 
   const a = gravityHalf;
   const b = upSpeed;
   const c = startHeight;
 
+  const computeLanding = (ca: number, cb: number, cc: number) => {
+    const rs = exactRoots(ca, cb, cc);
+    return rs.length > 0 ? Math.max(...rs) : 0;
+  };
+
   const tp = turningPoint(a, b, c);
-  const roots = exactRoots(a, b, c);
-  const landingT = roots.length > 0 ? Math.max(...roots) : 0;
-  const curHeight = Math.max(0, evalQuadratic(a, b, c, timeT));
+  const landingT = computeLanding(a, b, c);
+  const clampedT = Math.max(0, Math.min(timeT, landingT));
+  const curHeight = Math.max(0, evalQuadratic(a, b, c, clampedT));
 
   return (
     <div className="card">
@@ -49,52 +54,64 @@ export const RealWorldSandbox: React.FC = () => {
                 max={3}
                 step={0.5}
                 value={startHeight}
-                onChange={(e) => setStartHeight(Number(e.target.value))}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  setStartHeight(next);
+                  setTimeT((t) => Math.min(t, computeLanding(a, b, next)));
+                }}
               />
             </div>
 
             <div className="slider-row">
               <div className="slider-label-row">
-                <span style={{ color: MATH_COLORS.b }}>Upward kick power (b)</span>
-                <span className="slider-value-pill">{upSpeed}</span>
+                <span style={{ color: MATH_COLORS.b }}>Upward kick speed b (m/s)</span>
+                <span className="slider-value-pill">{upSpeed} m/s</span>
               </div>
               <input
                 type="range"
                 min={4}
-                max={12}
+                max={14}
                 step={1}
                 value={upSpeed}
-                onChange={(e) => setUpSpeed(Number(e.target.value))}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  setUpSpeed(next);
+                  setTimeT((t) => Math.min(t, computeLanding(a, next, c)));
+                }}
               />
             </div>
 
             <div className="slider-row">
               <div className="slider-label-row">
-                <span style={{ color: MATH_COLORS.a }}>Gravity pull (a, always negative)</span>
-                <span className="slider-value-pill">{gravityHalf}</span>
+                <span style={{ color: MATH_COLORS.a }}>Gravity term a = -½g (≈ -4.9 or -5 on Earth)</span>
+                <span className="slider-value-pill">{gravityHalf} m/s²</span>
               </div>
               <input
                 type="range"
-                min={-4}
+                min={-5}
                 max={-1}
                 step={0.5}
                 value={gravityHalf}
-                onChange={(e) => setGravityHalf(Number(e.target.value))}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  setGravityHalf(next);
+                  setTimeT((t) => Math.min(t, computeLanding(next, b, c)));
+                }}
               />
             </div>
 
             <div className="slider-row" style={{ marginBottom: 0 }}>
               <div className="slider-label-row">
-                <span style={{ color: MATH_COLORS.x }}>Scrub Time (t seconds)</span>
-                <span className="slider-value-pill">{timeT.toFixed(2)} s → {curHeight.toFixed(2)} m high</span>
+                <span style={{ color: MATH_COLORS.x }}>Scrub Time (0 ≤ t ≤ {landingT.toFixed(2)} s)</span>
+                <span className="slider-value-pill">{clampedT.toFixed(2)} s → {curHeight.toFixed(2)} m high</span>
               </div>
               <input
                 type="range"
                 min={0}
-                max={Math.max(4, Math.ceil(landingT + 0.5))}
-                step={0.1}
-                value={timeT}
-                onChange={(e) => setTimeT(Number(e.target.value))}
+                max={Math.max(0.1, Number(landingT.toFixed(2)))}
+                step={0.05}
+                value={clampedT}
+                onChange={(e) => setTimeT(Math.min(landingT, Number(e.target.value)))}
               />
             </div>
           </div>
@@ -112,18 +129,18 @@ export const RealWorldSandbox: React.FC = () => {
             <div className="card-subtle" style={{ borderLeft: `4px solid ${MATH_COLORS.k}` }}>
               <div style={{ fontSize: '11.5px', fontWeight: 700, color: MATH_COLORS.k }}>TURNING POINT</div>
               <div style={{ fontSize: '14px', fontWeight: 700 }}>
-                ({tp.h.toFixed(2)}, {tp.k.toFixed(2)})
+                (≈ {tp.h.toFixed(2)}, ≈ {tp.k.toFixed(2)})
               </div>
               <div style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
-                Peak height {tp.k.toFixed(2)} m at t = {tp.h.toFixed(2)} s.
+                Peak height ≈ {tp.k.toFixed(2)} m at t ≈ {tp.h.toFixed(2)} s.
               </div>
             </div>
 
             <div className="card-subtle" style={{ borderLeft: `4px solid ${MATH_COLORS.x}` }}>
-              <div style={{ fontSize: '11.5px', fontWeight: 700, color: MATH_COLORS.x }}>POSITIVE x-INT</div>
-              <div style={{ fontSize: '14px', fontWeight: 700 }}>({landingT.toFixed(2)}, 0)</div>
+              <div style={{ fontSize: '11.5px', fontWeight: 700, color: MATH_COLORS.x }}>POSITIVE t-INT</div>
+              <div style={{ fontSize: '14px', fontWeight: 700 }}>(≈ {landingT.toFixed(2)}, 0)</div>
               <div style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
-                Lands back on the grass (h = 0).
+                Lands on grass (h = 0). Practical domain: 0 ≤ t ≤ {landingT.toFixed(2)} s.
               </div>
             </div>
           </div>
@@ -143,14 +160,14 @@ export const RealWorldSandbox: React.FC = () => {
             highlightXIntercepts
             extraPoints={[
               {
-                x: timeT,
-                y: evalQuadratic(a, b, c, timeT),
-                label: `Ball (${timeT.toFixed(1)}, ${evalQuadratic(a, b, c, timeT).toFixed(1)})`,
+                x: clampedT,
+                y: curHeight,
+                label: `Ball (${clampedT.toFixed(2)}, ${curHeight.toFixed(2)})`,
                 color: '#EA580C',
                 kind: 'point',
               },
             ]}
-            caption="Horizontal axis = time t (seconds), Vertical axis = height h (metres)."
+            caption="Horizontal axis = time t (s), Vertical axis = height h (m). Ball flight stays within 0 ≤ t ≤ landing."
           />
         </div>
       </div>

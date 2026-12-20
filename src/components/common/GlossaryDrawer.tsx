@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { BookOpen, Search, X } from 'lucide-react';
 import { GLOSSARY_TERMS, THREE_FORMS_COMPARISON } from '../../data/glossaryData';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { MathDisplay, MathInline, RichMathText } from './MathText';
 
 interface GlossaryDrawerProps {
@@ -11,6 +12,10 @@ interface GlossaryDrawerProps {
 export const GlossaryDrawer: React.FC<GlossaryDrawerProps> = ({ open, onClose }) => {
   const [tab, setTab] = useState<'formulas' | 'transformations' | 'glossary'>('formulas');
   const [search, setSearch] = useState('');
+  const panelRef = useRef<HTMLElement>(null);
+  const titleId = useId();
+
+  useDialogA11y(open, onClose, panelRef);
 
   if (!open) return null;
 
@@ -23,15 +28,18 @@ export const GlossaryDrawer: React.FC<GlossaryDrawerProps> = ({ open, onClose })
   return (
     <div className="overlay-backdrop" onClick={onClose}>
       <aside
+        ref={panelRef}
+        tabIndex={-1}
         className="drawer-panel"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
-        aria-label="Formulas and VCE Glossary"
+        aria-modal="true"
+        aria-labelledby={titleId}
       >
         <div className="drawer-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <BookOpen size={18} color="var(--accent-primary)" />
-            <h2 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>
+            <h2 id={titleId} style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>
               Formula Sheet & VCE Glossary
             </h2>
           </div>
@@ -198,6 +206,7 @@ export const GlossaryDrawer: React.FC<GlossaryDrawerProps> = ({ open, onClose })
                   className="math-input"
                   style={{ width: '100%', paddingLeft: '34px', fontFamily: 'var(--font-sans)' }}
                   placeholder="Search VCE terms (e.g. discriminant, monic, surd)..."
+                  aria-label="Search VCE glossary terms"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />

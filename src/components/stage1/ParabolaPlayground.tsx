@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Award, CheckCircle2, Compass, RotateCcw, Target } from 'lucide-react';
 import { evalQuadratic } from '../../math/algebra';
 import {
@@ -102,9 +102,11 @@ export const ParabolaPlayground: React.FC<ParabolaPlaygroundProps> = ({
     Math.abs(h - activeChallenge.h) < 0.01 &&
     Math.abs(k - activeChallenge.k) < 0.01;
 
-  if (isMatched && !starsMap[activeChallenge.id]) {
-    onEarnStar(activeChallenge.id);
-  }
+  useEffect(() => {
+    if (isMatched && !starsMap[activeChallenge.id]) {
+      onEarnStar(activeChallenge.id);
+    }
+  }, [isMatched, activeChallenge.id, starsMap, onEarnStar]);
 
   const describeVceTransformations = (): string[] => {
     if (Math.abs(a) < 1e-6) {

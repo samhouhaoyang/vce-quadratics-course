@@ -1,20 +1,34 @@
 import { AnswerCheckResult, AnswerSpec } from '../types/course';
 
+export const NO_SOLUTION_REGEX =
+  /^(no|none|no\s*(real\s*)?(solutions?|roots?|x-?intercepts?)|dne|empty|na|n\/a|∅|Ø)$/i;
+
 /**
  * Normalises student input: strips optional variable prefixes, unifies unicode signs.
+ * Does NOT rewrite `+-` to `±` globally so arithmetic like `2+-3` remains `-1`.
  */
 function normalizeBase(raw: string): string {
   return raw
     .trim()
-    .replace(/−/g, '-')
-    .replace(/×/g, '*')
-    .replace(/÷/g, '/')
+    .replace(/[−–]/g, '-')
+    .replace(/[×·]/g, '*')
+    .replace(/[÷⁄]/g, '/')
     .replace(/\*\*/g, '^')
-    .replace(/\+\/-/g, '±')
-    .replace(/\+-/g, '±')
     .replace(/√/g, 'sqrt')
     .replace(/²/g, '^2')
-    .replace(/^(x|y|delta|Δ)\s*=\s*/i, '')
+    .replace(/½/g, '(1/2)')
+    .replace(/¼/g, '(1/4)')
+    .replace(/¾/g, '(3/4)')
+    .replace(/^(x|y|t|h|a|r|delta|Δ)\s*=\s*/i, '')
+    .trim();
+}
+
+function stripNumericDecorators(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^(?:AUD|\$)\s*/i, '')
+    .replace(/\s*(?:m\^2|m²|m|seconds?|sec|s)$/i, '')
+    .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
     .trim();
 }
 
@@ -93,8 +107,24 @@ function tokenize(expr: string): Token[] | null {
  * Deterministic recursive-descent parser for arithmetic + fractions + sqrt expressions (NO eval).
  */
 export function parseNumberExpr(raw: string): number | null {
-  const cleaned = normalizeBase(raw);
+  let cleaned = stripNumericDecorators(normalizeBase(raw));
   if (!cleaned) return null;
+
+  // Handle mixed fractions like "1 1/2" or "-2 3/4" BEFORE stripping whitespace
+  const mixedMatch = cleaned.match(/^([+-]?)(\d+)\s+(\d+)\s*\/\s*(\d+)$/);
+  if (mixedMatch) {
+    const [, sign, whole, num, den] = mixedMatch;
+    if (Number(den) === 0) return null;
+    cleaned = `${sign}(${whole} + ${num}/${den})`;
+  } else if (/\d\s+\d/.test(cleaned)) {
+    // Reject separated numbers like "2 3" instead of merging to "23"
+    return null;
+  }
+
+  const compact = cleaned.replace(/\s+/g, '');
+  if (/\d\.(?!\d)/.test(compact)) return null;
+  if (/\+\+|\/\+|\*\+/.test(compact)) return null;
+
   const tokens = tokenize(cleaned);
   if (!tokens || tokens.length === 0) return null;
 
@@ -123,11 +153,11 @@ export function parseNumberExpr(raw: string): number | null {
   }
 
   function parseTerm(): number | null {
-    let left = parsePower();
+    let left = parseUnary();
     if (left === null) return null;
     while (peek()?.type === 'op' && (peek()?.value === '*' || peek()?.value === '/')) {
       const op = consume().value;
-      const right = parsePower();
+      const right = parseUnary();
       if (right === null) return null;
       if (op === '/') {
         if (Math.abs(right) < 1e-12) return null;
@@ -139,19 +169,6 @@ export function parseNumberExpr(raw: string): number | null {
     return left;
   }
 
-  function parsePower(): number | null {
-    const base = parseUnary();
-    if (base === null) return null;
-    if (peek()?.type === 'op' && peek()?.value === '^') {
-      consume();
-      const exp = parsePower();
-      if (exp === null) return null;
-      const res = Math.pow(base, exp);
-      return Number.isFinite(res) ? res : null;
-    }
-    return base;
-  }
-
   function parseUnary(): number | null {
     const t = peek();
     if (!t) return null;
@@ -161,6 +178,25 @@ export function parseNumberExpr(raw: string): number | null {
       if (inner === null) return null;
       return t.value === '-' ? -inner : inner;
     }
+    return parsePower();
+  }
+
+  function parsePower(): number | null {
+    const base = parsePrimary();
+    if (base === null) return null;
+    if (peek()?.type === 'op' && peek()?.value === '^') {
+      consume();
+      const exp = parseUnary();
+      if (exp === null) return null;
+      const res = Math.pow(base, exp);
+      return Number.isFinite(res) ? res : null;
+    }
+    return base;
+  }
+
+  function parsePrimary(): number | null {
+    const t = peek();
+    if (!t) return null;
     if (t.type === 'sqrt') {
       consume();
       let inner: number | null = null;
@@ -175,12 +211,6 @@ export function parseNumberExpr(raw: string): number | null {
       if (inner === null || inner < -1e-12) return null;
       return Math.sqrt(Math.max(0, inner));
     }
-    return parsePrimary();
-  }
-
-  function parsePrimary(): number | null {
-    const t = peek();
-    if (!t) return null;
     if (t.type === 'num') {
       consume();
       const val = Number(t.value);
@@ -204,7 +234,7 @@ export function parseNumberExpr(raw: string): number | null {
 }
 
 function expandPlusMinus(str: string): string[] {
-  const norm = normalizeBase(str);
+  const norm = normalizeBase(str).replace(/\+\/-/g, '±');
   if (!norm.includes('±')) {
     return [norm];
   }
@@ -215,31 +245,59 @@ function expandPlusMinus(str: string): string[] {
   return [`${before}+${after}`, `${before}-${after}`];
 }
 
-export function parseRootList(raw: string): { isNoSolution: boolean; values: number[] | null } {
-  const norm = normalizeBase(raw).toLowerCase();
-  if (!norm) {
+function hasWrappingPair(s: string, open: string, close: string): boolean {
+  if (!s.startsWith(open) || !s.endsWith(close)) return false;
+  let depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === open) depth++;
+    else if (s[i] === close) depth--;
+    if (depth === 0 && i < s.length - 1) {
+      return false;
+    }
+  }
+  return depth === 0;
+}
+
+export function parseRootList(
+  raw: string
+): { isNoSolution: boolean; values: number[] | null; wrappedInParens?: boolean } {
+  let base = normalizeBase(raw);
+  if (!base) {
     return { isNoSolution: false, values: null };
   }
-  if (
-    /^(no|none|no\s*real\s*(solutions?|roots?|x-?intercepts?)|empty|na|n\/a)$/.test(norm)
-  ) {
+  if (NO_SOLUTION_REGEX.test(base)) {
     return { isNoSolution: true, values: [] };
   }
 
-  // Strip optional braces / prefixes like "x = 2 or x = -3"
-  const parts = normalizeBase(raw)
+  let wrappedInParens = false;
+  if (hasWrappingPair(base, '{', '}')) {
+    base = base.slice(1, -1).trim();
+  } else if (hasWrappingPair(base, '(', ')') && base.includes(',')) {
+    base = base.slice(1, -1).trim();
+    wrappedInParens = true;
+  }
+
+  if (!base) {
+    return { isNoSolution: false, values: null };
+  }
+
+  const rawParts = base
     .replace(/\b(or|and)\b/gi, ',')
     .replace(/;\s*/g, ',')
     .split(',')
-    .map((p) => p.replace(/^(x)\s*=\s*/i, '').trim())
-    .filter(Boolean);
+    .map((p) => p.replace(/^(x|t)\s*=\s*/i, '').trim());
 
-  if (parts.length === 0) {
+  // Reject empty segments such as "2, ," or ", 2" or "2 or "
+  if (rawParts.length === 0 || rawParts.some((p) => p.length === 0)) {
     return { isNoSolution: false, values: null };
   }
 
   const nums: number[] = [];
-  for (const part of parts) {
+  for (const part of rawParts) {
+    // Reject missing-comma negative root pairs like "3 -2" (digit, space, unary -digit)
+    if (!part.includes('±') && !part.includes('(') && /^[+-]?\d+(?:\.\d+)?\s+-\d/.test(part)) {
+      return { isNoSolution: false, values: null };
+    }
     const expanded = expandPlusMinus(part);
     for (const candidate of expanded) {
       const val = parseNumberExpr(candidate);
@@ -257,7 +315,7 @@ export function parseRootList(raw: string): { isNoSolution: boolean; values: num
       unique.push(v);
     }
   }
-  return { isNoSolution: false, values: unique };
+  return { isNoSolution: false, values: unique, wrappedInParens };
 }
 
 export function parseCoordinate(raw: string): [number, number] | null {
@@ -478,12 +536,20 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
   }
 
   if (setsMatch(parsed.values, expectedRoots)) {
+    const tips: string[] = [];
+    if (parsed.wrappedInParens) {
+      tips.push('Tip: list roots without brackets (e.g. -3, 3), since brackets usually mean an (x, y) point.');
+    }
+    if (spec.preferExactNotice && trimmed.includes('.')) {
+      tips.push(`VCE tip: ${spec.preferExactNotice}`);
+    }
+    const baseMsg =
+      expectedRoots.length === 1
+        ? 'Correct! One repeated solution.'
+        : 'Correct! Both solutions match.';
     return {
       isCorrect: true,
-      feedback:
-        expectedRoots.length === 1
-          ? 'Correct! One repeated solution.'
-          : 'Correct! Both solutions match.',
+      feedback: tips.length > 0 ? `${baseMsg} ${tips.join(' ')}` : baseMsg,
       tone: 'success',
     };
   }

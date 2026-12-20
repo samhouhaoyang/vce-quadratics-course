@@ -4,15 +4,15 @@ import { GraphMarker } from '../../types/course';
 import { MathInline } from '../common/MathText';
 import { SvgParabolaGraph } from '../common/SvgParabolaGraph';
 
-const DENSITY_STOPS = [1, 3, 5, 9, 21, 51, Infinity] as const;
+const DENSITY_STOPS = [1, 3, 7, 13, 31, 61, Infinity] as const;
 
 const DENSITY_EXPLANATIONS: Record<number, string> = {
   0: '1 single point: Impossible to tell whether the rule is a straight line, a parabola, or something else!',
-  1: '3 points: A line only keeps going straight if the slope stays constant. Notice the parabola starts bending!',
-  2: '5 points (every integer x): You can already see the symmetric U-shape of a quadratic vs the straight line.',
-  3: '9 points (half-steps Δx = 0.5): Decimal x-values like x = 0.5 and x = 1.5 exist between integers and fill the gaps.',
-  4: '21 points (Δx = 0.2): The dots sit so close together your eyes almost start connecting them automatically.',
-  5: '51 points (Δx = 0.08): Virtually indistinguishable from a solid curve — yet still only a tiny finite sample!',
+  1: '3 points (Δx = 3): x = -3, 0, 3. A line only keeps going straight if the slope stays constant. Notice the parabola starts bending!',
+  2: '7 points (every integer x, Δx = 1): x = -3, -2, -1, 0, 1, 2, 3. You can clearly see the symmetric U-shape vs the straight line.',
+  3: '13 points (half-steps, Δx = 0.5): Decimal x-values like x = 0.5 and x = 1.5 exist between integers and fill the gaps.',
+  4: '31 points (Δx = 0.2): The dots sit so close together your eyes almost start connecting them automatically.',
+  5: '61 points (Δx = 0.1): Virtually indistinguishable from a solid curve — yet still only a tiny finite sample!',
   6: '∞ points (every real number x): Every decimal, fraction, and surd input produces a point. Together, infinitely many (x, y) dots form a continuous curve!',
 };
 
@@ -104,10 +104,10 @@ export const DotsToCurveLab: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px', color: 'var(--ink-muted)', marginTop: '4px' }}>
             <span>1 dot</span>
             <span>3</span>
-            <span>5</span>
-            <span>9</span>
-            <span>21</span>
-            <span>51</span>
+            <span>7 (ints)</span>
+            <span>13 (0.5)</span>
+            <span>31</span>
+            <span>61</span>
             <span>∞ curve</span>
           </div>
           <div className="feedback-box success" style={{ marginTop: '10px', background: '#EFF6FF', color: '#1E3A8A', borderColor: '#BFDBFE' }}>
@@ -148,12 +148,12 @@ export const DotsToCurveLab: React.FC = () => {
                 c={-2}
                 xMin={-4}
                 xMax={4}
-                yMin={-4}
+                yMin={-8}
                 yMax={8}
                 showMainCurve={isContinuous}
                 mainCurveColor="#1D4ED8"
                 extraPoints={sampleDots(count, 1, 0, -2)}
-                caption="Step size itself changes steadily (-3, -1, +1, +3, +5) → Smooth Symmetric Parabola."
+                caption="Step size itself changes steadily (-3, -1, +1, +3, +5 for x = -2 to 3) → Smooth Symmetric Parabola."
               />
             </div>
           )}

@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { NO_SOLUTION_REGEX } from '../../math/answerParser';
 import { MathInline } from './MathText';
 
 interface MathInputBarProps {
@@ -12,28 +13,41 @@ interface MathInputBarProps {
 }
 
 const SYMBOL_CHIPS = [
-  { label: '±', insert: ' ± ' },
-  { label: '√', insert: '√' },
-  { label: 'x²', insert: '^2' },
-  { label: '/', insert: '/' },
-  { label: ',', insert: ', ' },
-  { label: '(', insert: '(' },
-  { label: ')', insert: ')' },
-  { label: '-', insert: '-' },
+  { label: '±', insert: ' ± ', title: 'Insert plus/minus (±)' },
+  { label: '√', insert: '√', title: 'Insert square root (√)' },
+  { label: '²', insert: '^2', title: 'Insert squared (^2)' },
+  { label: '/', insert: '/', title: 'Insert fraction slash (/)' },
+  { label: ',', insert: ', ', title: 'Insert comma (,)' },
+  { label: '(', insert: '(', title: 'Insert opening bracket' },
+  { label: ')', insert: ')', title: 'Insert closing bracket' },
+  { label: '-', insert: '-', title: 'Insert minus sign (-)' },
 ];
 
 function toLiveKatexPreview(raw: string): string | null {
   const s = raw.trim();
   if (!s) return null;
-  if (/^no(\s+real)?(\s+solutions?)?$/i.test(s)) {
+  if (NO_SOLUTION_REGEX.test(s)) {
     return '\\text{No real solutions}';
   }
-  return s
+  let p = s
+    .replace(/[−–]/g, '-')
+    .replace(/[×·]/g, '\\times ')
+    .replace(/[÷⁄]/g, '/')
+    .replace(/\*\*/g, '^')
+    .replace(/²/g, '^2')
+    .replace(/\+\/-/g, '±')
     .replace(/√\(([^)]+)\)/g, '\\sqrt{$1}')
-    .replace(/√(\d+)/g, '\\sqrt{$1}')
     .replace(/sqrt\(([^)]+)\)/gi, '\\sqrt{$1}')
-    .replace(/sqrt(\d+)/gi, '\\sqrt{$1}')
-    .replace(/±/g, '\\pm ');
+    .replace(/√(\d+(?:\.\d+)?)/g, '\\sqrt{$1}')
+    .replace(/sqrt(\d+(?:\.\d+)?)/gi, '\\sqrt{$1}')
+    .replace(/±/g, '\\pm ')
+    .replace(/\^(-?\d+(?:\.\d+)?|\([^)]+\))/g, '^{$1}');
+
+  // Format simple outer parenthesised fraction like (3 \pm \sqrt{7})/2
+  p = p.replace(/\(([^()]+)\)\s*\/\s*(-?\d+(?:\.\d+)?)/g, '\\frac{$1}{$2}');
+  // Format standalone numeric fractions like -3/2 (avoiding \frac already built)
+  p = p.replace(/(?<!\\frac\{[^{}]*)(-?\d+)\s*\/\s*(\d+)/g, '\\frac{$1}{$2}');
+  return p;
 }
 
 export const MathInputBar: React.FC<MathInputBarProps> = ({
@@ -48,6 +62,7 @@ export const MathInputBar: React.FC<MathInputBarProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const insertText = (snippet: string) => {
+    if (disabled) return;
     const el = inputRef.current;
     if (!el) {
       onChange(value + snippet);
@@ -101,8 +116,9 @@ export const MathInputBar: React.FC<MathInputBarProps> = ({
             key={chip.label}
             type="button"
             className="symbol-chip"
+            disabled={disabled}
             onClick={() => insertText(chip.insert)}
-            title={`Insert ${chip.label}`}
+            title={chip.title}
           >
             {chip.label}
           </button>
@@ -111,6 +127,7 @@ export const MathInputBar: React.FC<MathInputBarProps> = ({
           <button
             type="button"
             className="symbol-chip"
+            disabled={disabled}
             onClick={() => onChange('No real solutions')}
           >
             No real solutions

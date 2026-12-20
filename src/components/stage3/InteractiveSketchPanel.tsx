@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Eye, RefreshCw, Trash2 } from 'lucide-react';
 import { generateSketchingQuestion } from '../../math/generators';
-import { MATH_COLORS } from '../../math/format';
+import { latexToPlainMath, MATH_COLORS } from '../../math/format';
 import { GeneratedQuestion, GraphMarker, PracticeSkillId } from '../../types/course';
 import { MathDisplay } from '../common/MathText';
 import { StepByStepExample } from '../common/StepByStepExample';
@@ -29,6 +29,7 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
   const [placedXInts, setPlacedXInts] = useState<[number, number][]>([]);
   const [noXIntercepts, setNoXIntercepts] = useState<boolean>(false);
   const [checked, setChecked] = useState<boolean>(false);
+  const [emptyWarn, setEmptyWarn] = useState<boolean>(false);
   const [showSolution, setShowSolution] = useState<boolean>(false);
   const [recorded, setRecorded] = useState<boolean>(false);
 
@@ -41,6 +42,7 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
     setPlacedXInts([]);
     setNoXIntercepts(false);
     setChecked(false);
+    setEmptyWarn(false);
     setShowSolution(false);
     setRecorded(false);
     setTool('tp');
@@ -48,6 +50,7 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
 
   const handleGridClick = (gx: number, gy: number) => {
     setChecked(false);
+    setEmptyWarn(false);
     if (tool === 'tp') {
       setPlacedTp([gx, gy]);
     } else if (tool === 'yint') {
@@ -80,11 +83,22 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
   const allCorrect = tpOk && yIntOk && xIntOk;
 
   const handleCheck = () => {
+    if (!placedTp && !placedYInt && placedXInts.length === 0 && !noXIntercepts) {
+      setEmptyWarn(true);
+      setChecked(false);
+      return;
+    }
+    setEmptyWarn(false);
     setChecked(true);
     if (!recorded) {
+      const xSummary = noXIntercepts
+        ? 'none'
+        : placedXInts.length > 0
+          ? placedXInts.map(([px, py]) => `(${px},${py})`).join(',')
+          : 'blank';
       onRecordAttempt('sketching', allCorrect, {
-        promptSummary: `Sketch ${question.promptMath}`,
-        studentAnswer: `TP:${placedTp ? `(${placedTp})` : 'none'} Y:${placedYInt ? `(${placedYInt})` : 'none'}`,
+        promptSummary: `Sketch ${latexToPlainMath(question.promptMath)}`,
+        studentAnswer: `TP:${placedTp ? `(${placedTp[0]},${placedTp[1]})` : 'blank'} Y:${placedYInt ? `(${placedYInt[0]},${placedYInt[1]})` : 'blank'} X:${xSummary}`,
         expectedAnswer: `TP (${truth.h},${truth.k}), Y (0,${truth.yIntercept}), X [${expectedXCoords.join(', ')}]`,
       });
       setRecorded(true);
@@ -232,11 +246,18 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
                 setPlacedXInts([]);
                 setNoXIntercepts(false);
                 setChecked(false);
+                setEmptyWarn(false);
               }}
             >
               <Trash2 size={14} /> Clear Points
             </button>
           </div>
+
+          {emptyWarn && (
+            <div className="feedback-box warning" style={{ marginTop: 0 }}>
+              Plot at least one feature on the grid (or tick "NO x-intercepts") before checking.
+            </div>
+          )}
 
           {checked && (
             <div className={`feedback-box ${allCorrect ? 'success' : 'warning'}`} style={{ marginTop: 0 }}>

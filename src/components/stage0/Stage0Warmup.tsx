@@ -188,7 +188,9 @@ export const Stage0Warmup: React.FC<Stage0WarmupProps> = ({
                     border: '1px solid var(--border-subtle)',
                   }}
                 >
-                  <h4 style={{ margin: '0 0 4px', fontSize: '15px' }}>{item.refresherTitle}</h4>
+                  <h4 style={{ margin: '0 0 4px', fontSize: '15px' }}>
+                    <RichMathText text={item.refresherTitle} />
+                  </h4>
                   <p style={{ margin: '0 0 10px', fontSize: '13.5px', color: 'var(--ink-secondary)' }}>
                     <RichMathText text={item.refresherSummary} />
                   </p>

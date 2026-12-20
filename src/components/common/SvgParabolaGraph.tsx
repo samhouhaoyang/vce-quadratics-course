@@ -94,22 +94,37 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
     return cmds.join(' ');
   };
 
-  const xTicks: number[] = [];
-  const xStep = xMax - xMin > 16 ? 2 : 1;
-  for (let x = Math.ceil(xMin); x <= Math.floor(xMax); x++) {
-    if (x !== 0 && x % xStep === 0) xTicks.push(x);
-  }
+  const niceStep = (span: number, targetTicks = 8): number => {
+    const safeSpan = Math.max(1, span);
+    if (safeSpan <= 14) return 1;
+    const raw = safeSpan / targetTicks;
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const norm = raw / mag;
+    if (norm <= 1) return mag;
+    if (norm <= 2) return 2 * mag;
+    if (norm <= 5) return 5 * mag;
+    return 10 * mag;
+  };
 
-  const yTicks: number[] = [];
-  const yStep = yMax - yMin > 18 ? 2 : 1;
-  for (let y = Math.ceil(yMin); y <= Math.floor(yMax); y++) {
-    if (y !== 0 && y % yStep === 0) yTicks.push(y);
-  }
+  const buildSteps = (min: number, max: number, step: number, skipZero = false): number[] => {
+    const out: number[] = [];
+    const start = Math.ceil(min / step) * step;
+    for (let v = start; v <= max + step * 1e-6; v += step) {
+      const clean = Math.abs(v) < 1e-9 ? 0 : Number(v.toFixed(6));
+      if (skipZero && clean === 0) continue;
+      if (clean >= min - 1e-6 && clean <= max + 1e-6) {
+        out.push(clean);
+      }
+    }
+    return out;
+  };
 
-  const gridXs: number[] = [];
-  for (let x = Math.ceil(xMin); x <= Math.floor(xMax); x++) gridXs.push(x);
-  const gridYs: number[] = [];
-  for (let y = Math.ceil(yMin); y <= Math.floor(yMax); y++) gridYs.push(y);
+  const xGridStep = niceStep(xMax - xMin, 8);
+  const yGridStep = niceStep(yMax - yMin, 8);
+  const gridXs = buildSteps(xMin, xMax, xGridStep);
+  const gridYs = buildSteps(yMin, yMax, yGridStep);
+  const xTicks = buildSteps(xMin, xMax, xGridStep, true);
+  const yTicks = buildSteps(yMin, yMax, yGridStep, true);
 
   const tp = Math.abs(a) > 1e-9 ? turningPoint(a, b, c) : null;
   const roots = Math.abs(a) > 1e-9 ? exactRoots(a, b, c) : [];
