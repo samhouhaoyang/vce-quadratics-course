@@ -1,0 +1,213 @@
+import React, { useState } from 'react';
+import { Lightbulb, RefreshCw } from 'lucide-react';
+import { checkAnswer } from '../../math/answerParser';
+import { generateQuestionForSkill } from '../../math/generators';
+import { AnswerCheckResult, GeneratedQuestion, PracticeSkillId } from '../../types/course';
+import { MathInputBar } from '../common/MathInputBar';
+import { MathDisplay, RichMathText } from '../common/MathText';
+import { StepByStepExample } from '../common/StepByStepExample';
+
+interface ProceduralPracticePanelProps {
+  onRecordAttempt: (
+    skillId: PracticeSkillId,
+    isCorrect: boolean,
+    details?: { promptSummary: string; studentAnswer: string; expectedAnswer: string }
+  ) => void;
+  onRecordHint: (skillId: PracticeSkillId) => void;
+}
+
+const SKILLS: { id: Exclude<PracticeSkillId, 'sketching'>; label: string }[] = [
+  { id: 'substitution', label: 'Substitution & Point Check' },
+  { id: 'factorising', label: 'Factorising & NFL' },
+  { id: 'completingSquare', label: 'Completing the Square' },
+  { id: 'discriminantFormula', label: 'Discriminant & Formula' },
+];
+
+export const ProceduralPracticePanel: React.FC<ProceduralPracticePanelProps> = ({
+  onRecordAttempt,
+  onRecordHint,
+}) => {
+  const [skillId, setSkillId] = useState<Exclude<PracticeSkillId, 'sketching'>>('factorising');
+  const [question, setQuestion] = useState<GeneratedQuestion>(() =>
+    generateQuestionForSkill('factorising')
+  );
+  const [input, setInput] = useState('');
+  const [result, setResult] = useState<AnswerCheckResult | null>(null);
+  const [hintLevel, setHintLevel] = useState<0 | 1 | 2 | 3>(0);
+  const [hasRecordedCurrent, setHasRecordedCurrent] = useState(false);
+
+  const loadNewQuestion = (targetSkill: Exclude<PracticeSkillId, 'sketching'>) => {
+    setSkillId(targetSkill);
+    setQuestion(generateQuestionForSkill(targetSkill));
+    setInput('');
+    setResult(null);
+    setHintLevel(0);
+    setHasRecordedCurrent(false);
+  };
+
+  const handleCheck = () => {
+    const res = checkAnswer(input, question.answerSpec);
+    setResult(res);
+    if (!hasRecordedCurrent && input.trim()) {
+      onRecordAttempt(skillId, res.isCorrect, {
+        promptSummary: `${question.tag}: ${question.promptMath}`,
+        studentAnswer: input.trim(),
+        expectedAnswer: question.answerSpec.canonical,
+      });
+      setHasRecordedCurrent(true);
+    }
+  };
+
+  const advanceHint = () => {
+    if (hintLevel < 3) {
+      onRecordHint(skillId);
+      setHintLevel((h) => Math.min(3, h + 1) as 0 | 1 | 2 | 3);
+    }
+  };
+
+  return (
+    <div className="card">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+        <div>
+          <h3 style={{ margin: '0 0 4px', fontSize: '18px', fontWeight: 800 }}>
+            Infinite Procedural Generator ("Try Another Like This")
+          </h3>
+          <p style={{ margin: 0, fontSize: '14px', color: 'var(--ink-secondary)' }}>
+            Practise any skill as many times as you want. Every generated question includes smart
+            diagnostic error detection, a 3-stage hint ladder, and full zero-jump worked steps.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => loadNewQuestion(skillId)}
+        >
+          <RefreshCw size={14} /> Try Another Like This
+        </button>
+      </div>
+
+      <div className="subtab-bar">
+        {SKILLS.map((sk) => (
+          <button
+            key={sk.id}
+            type="button"
+            className={`subtab-btn ${skillId === sk.id ? 'active' : ''}`}
+            onClick={() => loadNewQuestion(sk.id)}
+          >
+            {sk.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="card-subtle" style={{ marginBottom: '14px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '6px' }}>
+          <span className="badge badge-blue">{question.skillLabel}</span>
+          <span className="badge badge-purple">{question.tag}</span>
+        </div>
+        <div style={{ fontSize: '15px', fontWeight: 600 }}>
+          <RichMathText text={question.prompt} />
+        </div>
+        <MathDisplay math={question.promptMath} />
+      </div>
+
+      {question.answerSpec.type === 'yesno' ? (
+        <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
+          {['Yes', 'No'].map((opt) => (
+            <button
+              key={opt}
+              type="button"
+              className={`choice-btn ${input === opt ? 'selected' : ''}`}
+              style={{ width: '130px', textAlign: 'center' }}
+              onClick={() => {
+                setInput(opt);
+                const res = checkAnswer(opt, question.answerSpec);
+                setResult(res);
+                if (!hasRecordedCurrent) {
+                  onRecordAttempt(skillId, res.isCorrect, {
+                    promptSummary: `${question.tag}: ${question.prompt}`,
+                    studentAnswer: opt,
+                    expectedAnswer: question.answerSpec.canonical,
+                  });
+                  setHasRecordedCurrent(true);
+                }
+              }}
+            >
+              {opt}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <MathInputBar
+          value={input}
+          onChange={setInput}
+          onSubmit={handleCheck}
+          placeholder={question.placeholder}
+          showNoSolutionChip={question.skillId === 'discriminantFormula'}
+        />
+      )}
+
+      {result && (
+        <div className={`feedback-box ${result.tone}`}>
+          <RichMathText text={result.feedback} />
+        </div>
+      )}
+
+      {/* 3-Stage Hint Ladder */}
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '14px' }}>
+        {hintLevel < 3 && (
+          <button type="button" className="btn-secondary" onClick={advanceHint}>
+            <Lightbulb size={14} />
+            {hintLevel === 0
+              ? 'Hint 1: Direction'
+              : hintLevel === 1
+                ? 'Hint 2: First Setup Step'
+                : 'Hint 3: Show Full Worked Solution'}
+          </button>
+        )}
+
+        {(result?.isCorrect || hintLevel >= 3) && (
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => loadNewQuestion(skillId)}
+          >
+            <RefreshCw size={14} /> Next Generated Question
+          </button>
+        )}
+      </div>
+
+      {hintLevel >= 1 && (
+        <div className="drawer-box why" style={{ marginTop: '12px' }}>
+          <strong>Hint 1 (Direction): </strong>
+          <RichMathText text={question.hint1} />
+        </div>
+      )}
+
+      {hintLevel >= 2 && (
+        <div className="drawer-box micro" style={{ marginTop: '10px' }}>
+          <strong>Hint 2 (Setup): </strong>
+          <RichMathText text={question.hint2} />
+        </div>
+      )}
+
+      {(hintLevel >= 3 || result?.isCorrect) && (
+        <div style={{ marginTop: '16px' }}>
+          <StepByStepExample
+            key={question.id}
+            initialRevealAll
+            example={{
+              id: `sol-${question.id}`,
+              title: 'Full Step-by-Step Solution & Graph',
+              subtitle: 'Open Why? or Micro-steps on any step below.',
+              prompt: question.prompt,
+              promptMath: question.promptMath,
+              steps: question.steps,
+              graph: question.graph,
+              finalAnswerMath: question.finalAnswerMath,
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+};

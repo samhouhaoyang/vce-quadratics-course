@@ -1,0 +1,159 @@
+import React, { useState } from 'react';
+import { evalQuadratic, exactRoots, turningPoint } from '../../math/algebra';
+import { formatQuadraticExpanded, MATH_COLORS } from '../../math/format';
+import { MathDisplay, MathInline } from '../common/MathText';
+import { SvgParabolaGraph } from '../common/SvgParabolaGraph';
+
+export const RealWorldSandbox: React.FC = () => {
+  const [startHeight, setStartHeight] = useState<number>(1.5);
+  const [upSpeed, setUpSpeed] = useState<number>(8);
+  const [gravityHalf, setGravityHalf] = useState<number>(-2);
+  const [timeT, setTimeT] = useState<number>(2);
+
+  const a = gravityHalf;
+  const b = upSpeed;
+  const c = startHeight;
+
+  const tp = turningPoint(a, b, c);
+  const roots = exactRoots(a, b, c);
+  const landingT = roots.length > 0 ? Math.max(...roots) : 0;
+  const curHeight = Math.max(0, evalQuadratic(a, b, c, timeT));
+
+  return (
+    <div className="card">
+      <h3 style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 800 }}>
+        Lab 3: Real-World Parabola — Aussie Rules Footy Kick
+      </h3>
+      <p style={{ margin: '0 0 14px', color: 'var(--ink-secondary)', fontSize: '14.5px' }}>
+        Why are quadratics everywhere in physics and sport? Because gravity pulls a kicked ball
+        down with constant acceleration (a constant <em>second difference</em>!), creating a parabola
+        between height <MathInline math="h" /> (metres) and time <MathInline math="t" /> (seconds).
+      </p>
+
+      <div className="grid-asymmetric">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div className="card-subtle">
+            <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase' }}>
+              Live Flight Equation
+            </div>
+            <MathDisplay math={formatQuadraticExpanded(a, b, c, { colorCoded: true, lhs: 'h(t) =', variable: 't' })} />
+
+            <div className="slider-row">
+              <div className="slider-label-row">
+                <span style={{ color: MATH_COLORS.c }}>Starting kick height (c = y-intercept)</span>
+                <span className="slider-value-pill">{startHeight.toFixed(1)} m</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={3}
+                step={0.5}
+                value={startHeight}
+                onChange={(e) => setStartHeight(Number(e.target.value))}
+              />
+            </div>
+
+            <div className="slider-row">
+              <div className="slider-label-row">
+                <span style={{ color: MATH_COLORS.b }}>Upward kick power (b)</span>
+                <span className="slider-value-pill">{upSpeed}</span>
+              </div>
+              <input
+                type="range"
+                min={4}
+                max={12}
+                step={1}
+                value={upSpeed}
+                onChange={(e) => setUpSpeed(Number(e.target.value))}
+              />
+            </div>
+
+            <div className="slider-row">
+              <div className="slider-label-row">
+                <span style={{ color: MATH_COLORS.a }}>Gravity pull (a, always negative)</span>
+                <span className="slider-value-pill">{gravityHalf}</span>
+              </div>
+              <input
+                type="range"
+                min={-4}
+                max={-1}
+                step={0.5}
+                value={gravityHalf}
+                onChange={(e) => setGravityHalf(Number(e.target.value))}
+              />
+            </div>
+
+            <div className="slider-row" style={{ marginBottom: 0 }}>
+              <div className="slider-label-row">
+                <span style={{ color: MATH_COLORS.x }}>Scrub Time (t seconds)</span>
+                <span className="slider-value-pill">{timeT.toFixed(2)} s → {curHeight.toFixed(2)} m high</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={Math.max(4, Math.ceil(landingT + 0.5))}
+                step={0.1}
+                value={timeT}
+                onChange={(e) => setTimeT(Number(e.target.value))}
+              />
+            </div>
+          </div>
+
+          {/* Explicit Feature Mapping */}
+          <div className="grid-3">
+            <div className="card-subtle" style={{ borderLeft: `4px solid ${MATH_COLORS.c}` }}>
+              <div style={{ fontSize: '11.5px', fontWeight: 700, color: MATH_COLORS.c }}>y-INTERCEPT</div>
+              <div style={{ fontSize: '14px', fontWeight: 700 }}>(0, {c.toFixed(1)})</div>
+              <div style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
+                Launch height off the boot at t = 0.
+              </div>
+            </div>
+
+            <div className="card-subtle" style={{ borderLeft: `4px solid ${MATH_COLORS.k}` }}>
+              <div style={{ fontSize: '11.5px', fontWeight: 700, color: MATH_COLORS.k }}>TURNING POINT</div>
+              <div style={{ fontSize: '14px', fontWeight: 700 }}>
+                ({tp.h.toFixed(2)}, {tp.k.toFixed(2)})
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
+                Peak height {tp.k.toFixed(2)} m at t = {tp.h.toFixed(2)} s.
+              </div>
+            </div>
+
+            <div className="card-subtle" style={{ borderLeft: `4px solid ${MATH_COLORS.x}` }}>
+              <div style={{ fontSize: '11.5px', fontWeight: 700, color: MATH_COLORS.x }}>POSITIVE x-INT</div>
+              <div style={{ fontSize: '14px', fontWeight: 700 }}>({landingT.toFixed(2)}, 0)</div>
+              <div style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
+                Lands back on the grass (h = 0).
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <SvgParabolaGraph
+            a={a}
+            b={b}
+            c={c}
+            xMin={-1}
+            xMax={Math.max(6, Math.ceil(landingT + 1))}
+            yMin={-2}
+            yMax={Math.max(12, Math.ceil(tp.k + 2))}
+            highlightVertex
+            highlightYIntercept
+            highlightXIntercepts
+            extraPoints={[
+              {
+                x: timeT,
+                y: evalQuadratic(a, b, c, timeT),
+                label: `Ball (${timeT.toFixed(1)}, ${evalQuadratic(a, b, c, timeT).toFixed(1)})`,
+                color: '#EA580C',
+                kind: 'point',
+              },
+            ]}
+            caption="Horizontal axis = time t (seconds), Vertical axis = height h (metres)."
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
