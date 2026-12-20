@@ -1,7 +1,65 @@
-import React, { useId, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { evalQuadratic, exactRoots, turningPoint } from '../../math/algebra';
 import { formatCoordinate, formatNumber, MATH_COLORS } from '../../math/format';
 import { GraphMarker } from '../../types/course';
+
+interface Box {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+function overlapArea(a: Box, b: Box): number {
+  const ox = Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1));
+  const oy = Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
+  return ox * oy;
+}
+
+function renderMarkerShape(
+  kind: GraphMarker['kind'],
+  cx: number,
+  cy: number,
+  color: string
+): React.ReactNode {
+  if (kind === 'turningPoint') {
+    const r = 7;
+    return (
+      <polygon
+        points={`${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`}
+        fill={color}
+        stroke="#FFFFFF"
+        strokeWidth="1.8"
+      />
+    );
+  }
+  if (kind === 'xIntercept') {
+    return (
+      <circle
+        cx={cx}
+        cy={cy}
+        r="5.5"
+        fill="#FFFFFF"
+        stroke={color}
+        strokeWidth="2.8"
+      />
+    );
+  }
+  if (kind === 'offCurve') {
+    return (
+      <g>
+        <circle cx={cx} cy={cy} r="6.5" fill={color} stroke="#FFFFFF" strokeWidth="1.8" />
+        <path
+          d={`M ${cx - 2.6} ${cy - 2.6} L ${cx + 2.6} ${cy + 2.6} M ${cx + 2.6} ${cy - 2.6} L ${cx - 2.6} ${cy + 2.6}`}
+          stroke="#FFFFFF"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+        />
+      </g>
+    );
+  }
+  return <circle cx={cx} cy={cy} r="5.5" fill={color} stroke="#FFFFFF" strokeWidth="1.8" />;
+}
 
 export interface SvgParabolaGraphProps {
   a: number;
@@ -19,6 +77,7 @@ export interface SvgParabolaGraphProps {
   highlightXIntercepts?: boolean;
   extraPoints?: GraphMarker[];
   targetCurve?: { a: number; b: number; c: number; label?: string };
+  previewCurve?: { a: number; b: number; c: number; label?: string };
   linearOverlay?: { m: number; q: number; label?: string };
   onGridClick?: (x: number, y: number) => void;
   snapToInt?: boolean;
@@ -44,6 +103,7 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
   highlightXIntercepts = false,
   extraPoints = [],
   targetCurve,
+  previewCurve,
   linearOverlay,
   onGridClick,
   snapToInt = true,
@@ -54,6 +114,7 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
 }) => {
   const clipId = useId();
   const [hoverPt, setHoverPt] = useState<[number, number] | null>(null);
+  const pointerDownRef = useRef(false);
 
   const pad = 34;
   const plotW = width - pad * 2;
@@ -133,38 +194,228 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
   const axisOriginX = Math.max(pad, Math.min(width - pad, toSvgX(0)));
   const axisOriginY = Math.max(pad, Math.min(height - pad, toSvgY(0)));
 
-  const handleSvgEvent = (e: React.MouseEvent<SVGSVGElement>, isClick: boolean) => {
-    if (!onGridClick && !isClick) return;
+  const getGridCoords = (e: React.PointerEvent<SVGSVGElement>): [number, number] | null => {
     const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
     const sx = ((e.clientX - rect.left) / rect.width) * width;
     const sy = ((e.clientY - rect.top) / rect.height) * height;
     if (sx < pad - 6 || sx > width - pad + 6 || sy < pad - 6 || sy > height - pad + 6) {
-      if (!isClick) setHoverPt(null);
-      return;
+      return null;
     }
-    const [gx, gy] = fromSvg(sx, sy);
-    if (!isClick) {
-      setHoverPt([gx, gy]);
-    } else if (onGridClick) {
-      onGridClick(gx, gy);
+    return fromSvg(sx, sy);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!onGridClick || e.button !== 0) return;
+    pointerDownRef.current = true;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture unsupported
+    }
+    const pt = getGridCoords(e);
+    setHoverPt(pt);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!onGridClick) return;
+    if (e.pointerType === 'touch' && !pointerDownRef.current) return;
+    setHoverPt(getGridCoords(e));
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!onGridClick) return;
+    const wasDown = pointerDownRef.current;
+    pointerDownRef.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const pt = getGridCoords(e);
+    if (wasDown && pt) {
+      onGridClick(pt[0], pt[1]);
+    }
+    if (e.pointerType === 'touch') {
+      setHoverPt(null);
     }
   };
 
   const mainPath = showMainCurve ? buildQuadraticPath(a, b, c) : '';
   const ghostPath = showGhostParent ? buildQuadraticPath(1, 0, 0) : '';
   const targetPath = targetCurve ? buildQuadraticPath(targetCurve.a, targetCurve.b, targetCurve.c) : '';
+  const previewPath = previewCurve ? buildQuadraticPath(previewCurve.a, previewCurve.b, previewCurve.c) : '';
+
+  // Deduplicate & build combined markers list for collision-free label placement
+  const combinedMarkers: (GraphMarker & { preferred?: 'below' | 'above' | 'right' })[] = [];
+  const near = (x1: number, y1: number, x2: number, y2: number) =>
+    Math.abs(x1 - x2) < 1e-4 && Math.abs(y1 - y2) < 1e-4;
+
+  const hasVertexAt = (x: number, y: number) =>
+    highlightVertex && !!tp && near(tp.h, tp.k, x, y);
+
+  if (highlightYIntercept && yInt >= yMin && yInt <= yMax && xMin <= 0 && xMax >= 0) {
+    const dupOrigin =
+      hasVertexAt(0, yInt) ||
+      (highlightXIntercepts && Math.abs(yInt) < 1e-4 && roots.some((r) => Math.abs(r) < 1e-4));
+    combinedMarkers.push({
+      x: 0,
+      y: yInt,
+      label: dupOrigin ? undefined : `(0, ${formatNumber(yInt)})`,
+      color: MATH_COLORS.c,
+      kind: 'yIntercept',
+      preferred: 'right',
+    });
+  }
+
+  if (highlightXIntercepts) {
+    roots.forEach((rx) => {
+      if (rx >= xMin && rx <= xMax) {
+        const suppressLabel = hasVertexAt(rx, 0);
+        combinedMarkers.push({
+          x: rx,
+          y: 0,
+          label: suppressLabel ? undefined : `(${formatNumber(rx)}, 0)`,
+          color: MATH_COLORS.x,
+          kind: 'xIntercept',
+          preferred: 'above',
+        });
+      }
+    });
+  }
+
+  if (highlightVertex && tp && tp.h >= xMin && tp.h <= xMax && tp.k >= yMin && tp.k <= yMax) {
+    combinedMarkers.push({
+      x: tp.h,
+      y: tp.k,
+      label: `TP ${formatCoordinate(tp.h, tp.k)}`,
+      color: MATH_COLORS.k,
+      kind: 'turningPoint',
+      preferred: a >= 0 ? 'below' : 'above',
+    });
+  }
+
+  extraPoints.forEach((pt) => {
+    if (pt.x < xMin - 0.5 || pt.x > xMax + 0.5 || pt.y < yMin - 0.5 || pt.y > yMax + 0.5) {
+      return;
+    }
+    combinedMarkers.push({
+      ...pt,
+      color: pt.color ?? MATH_COLORS.x,
+      kind: pt.kind ?? 'point',
+      preferred: 'right',
+    });
+  });
+
+  // Collision-aware label placement seeded with tick labels & marker dots
+  const placedBoxes: Box[] = [];
+  xTicks.forEach((x) => {
+    const sx = toSvgX(x);
+    const sy = Math.min(height - pad + 14, axisOriginY + 14);
+    placedBoxes.push({ x1: sx - 9, y1: sy - 9, x2: sx + 9, y2: sy + 3 });
+  });
+  yTicks.forEach((y) => {
+    const sx = Math.max(pad - 6, axisOriginX - 6);
+    const sy = toSvgY(y) + 3;
+    placedBoxes.push({ x1: sx - 20, y1: sy - 9, x2: sx + 2, y2: sy + 3 });
+  });
+  combinedMarkers.forEach((m) => {
+    const cx = toSvgX(m.x);
+    const cy = toSvgY(m.y);
+    placedBoxes.push({ x1: cx - 7, y1: cy - 7, x2: cx + 7, y2: cy + 7 });
+  });
+
+  const labelPlacements = combinedMarkers.map((m) => {
+    if (!m.label) return null;
+    const cx = toSvgX(m.x);
+    const cy = toSvgY(m.y);
+    const w = m.label.length * 6.3 + 6;
+    const h = 13;
+
+    const candidates: { lx: number; ly: number; anchor: 'start' | 'middle' | 'end' }[] =
+      m.preferred === 'below'
+        ? [
+            { lx: cx, ly: cy + 18, anchor: 'middle' },
+            { lx: cx, ly: cy - 12, anchor: 'middle' },
+            { lx: cx + 10, ly: cy + 14, anchor: 'start' },
+            { lx: cx - 10, ly: cy + 14, anchor: 'end' },
+            { lx: cx + 10, ly: cy - 10, anchor: 'start' },
+            { lx: cx - 10, ly: cy - 10, anchor: 'end' },
+          ]
+        : m.preferred === 'above'
+          ? [
+              { lx: cx, ly: cy - 12, anchor: 'middle' },
+              { lx: cx, ly: cy + 18, anchor: 'middle' },
+              { lx: cx + 10, ly: cy - 10, anchor: 'start' },
+              { lx: cx - 10, ly: cy - 10, anchor: 'end' },
+              { lx: cx + 10, ly: cy + 16, anchor: 'start' },
+              { lx: cx - 10, ly: cy + 16, anchor: 'end' },
+            ]
+          : [
+              { lx: cx + 10, ly: cy - 9, anchor: 'start' },
+              { lx: cx + 10, ly: cy + 16, anchor: 'start' },
+              { lx: cx - 10, ly: cy - 9, anchor: 'end' },
+              { lx: cx - 10, ly: cy + 16, anchor: 'end' },
+              { lx: cx, ly: cy - 12, anchor: 'middle' },
+              { lx: cx, ly: cy + 18, anchor: 'middle' },
+            ];
+
+    let best = { lx: candidates[0].lx, ly: candidates[0].ly, anchor: candidates[0].anchor, box: { x1: 0, y1: 0, x2: 0, y2: 0 }, score: Infinity };
+
+    for (const cnd of candidates) {
+      let lx = cnd.lx;
+      let ly = cnd.ly;
+      let x1 = cnd.anchor === 'start' ? lx : cnd.anchor === 'end' ? lx - w : lx - w / 2;
+      let x2 = x1 + w;
+      if (x2 > width - 4) {
+        const shift = x2 - (width - 4);
+        lx -= shift;
+        x1 -= shift;
+        x2 -= shift;
+      }
+      if (x1 < 4) {
+        const shift = 4 - x1;
+        lx += shift;
+        x1 += shift;
+        x2 += shift;
+      }
+      if (ly < 14) ly = 14;
+      if (ly > height - 4) ly = height - 4;
+      const box: Box = { x1, y1: ly - h, x2, y2: ly + 2 };
+      const overlap = placedBoxes.reduce((sum, b) => sum + overlapArea(box, b), 0);
+      if (overlap < best.score) {
+        best = { lx, ly, anchor: cnd.anchor, box, score: overlap };
+        if (overlap === 0) break;
+      }
+    }
+
+    placedBoxes.push(best.box);
+    return { lx: best.lx, ly: best.ly, anchor: best.anchor };
+  });
+
+  const hasLegend = !!(showGhostParent || targetCurve || previewCurve || linearOverlay);
 
   return (
     <div className="svg-graph-card">
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="svg-graph"
-        style={{ cursor: onGridClick ? 'crosshair' : 'default' }}
-        onMouseMove={onGridClick ? (e) => handleSvgEvent(e, false) : undefined}
-        onMouseLeave={onGridClick ? () => setHoverPt(null) : undefined}
-        onClick={onGridClick ? (e) => handleSvgEvent(e, true) : undefined}
+        style={{
+          cursor: onGridClick ? 'crosshair' : 'default',
+          touchAction: onGridClick ? 'none' : 'manipulation',
+        }}
+        onPointerDown={onGridClick ? handlePointerDown : undefined}
+        onPointerMove={onGridClick ? handlePointerMove : undefined}
+        onPointerUp={onGridClick ? handlePointerUp : undefined}
+        onPointerLeave={
+          onGridClick
+            ? () => {
+                if (!pointerDownRef.current) setHoverPt(null);
+              }
+            : undefined
+        }
         role="img"
-        aria-label="Cartesian coordinate plane showing quadratic function graph"
+        aria-label={`Cartesian coordinate graph${tp ? `, turning point ${formatCoordinate(tp.h, tp.k)}` : ''}, y-intercept (0, ${formatNumber(yInt)})`}
       >
         <defs>
           <clipPath id={clipId}>
@@ -257,8 +508,8 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
             <path
               d={ghostPath}
               fill="none"
-              stroke="#94A3B8"
-              strokeWidth="1.8"
+              stroke="#64748B"
+              strokeWidth="1.9"
               strokeDasharray="5 5"
             />
           )}
@@ -267,9 +518,19 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
             <path
               d={targetPath}
               fill="none"
-              stroke="#F59E0B"
-              strokeWidth="2.4"
+              stroke="#B45309"
+              strokeWidth="2.5"
               strokeDasharray="7 5"
+            />
+          )}
+
+          {previewPath && (
+            <path
+              d={previewPath}
+              fill="none"
+              stroke={MATH_COLORS.x}
+              strokeWidth="2.2"
+              strokeDasharray="5 4"
             />
           )}
 
@@ -279,7 +540,7 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
               y1={toSvgY(linearOverlay.m * xMin + linearOverlay.q)}
               x2={toSvgX(xMax)}
               y2={toSvgY(linearOverlay.m * xMax + linearOverlay.q)}
-              stroke="#0D9488"
+              stroke={MATH_COLORS.x}
               strokeWidth="2.3"
               strokeDasharray="6 4"
             />
@@ -308,101 +569,35 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
           )}
         </g>
 
-        {/* Feature markers */}
-        {highlightYIntercept && yInt >= yMin && yInt <= yMax && xMin <= 0 && xMax >= 0 && (
-          <g>
-            <circle cx={toSvgX(0)} cy={toSvgY(yInt)} r="5.5" fill={MATH_COLORS.c} stroke="#fff" strokeWidth="1.8" />
-            <text
-              x={toSvgX(0) + 8}
-              y={toSvgY(yInt) - 8}
-              fontSize="11"
-              fontWeight="700"
-              fill={MATH_COLORS.c}
-              stroke="#ffffff"
-              strokeWidth="3"
-              paintOrder="stroke"
-            >
-              (0, {formatNumber(yInt)})
-            </text>
-          </g>
-        )}
-
-        {highlightXIntercepts &&
-          roots.map((rx, idx) =>
-            rx >= xMin && rx <= xMax ? (
-              <g key={`xint-${idx}`}>
-                <circle cx={toSvgX(rx)} cy={toSvgY(0)} r="5.5" fill={MATH_COLORS.x} stroke="#fff" strokeWidth="1.8" />
-                <text
-                  x={toSvgX(rx)}
-                  y={toSvgY(0) - 10}
-                  textAnchor="middle"
-                  fontSize="11"
-                  fontWeight="700"
-                  fill={MATH_COLORS.x}
-                  stroke="#ffffff"
-                  strokeWidth="3"
-                  paintOrder="stroke"
-                >
-                  ({formatNumber(rx)}, 0)
-                </text>
-              </g>
-            ) : null
-          )}
-
-        {highlightVertex && tp && tp.h >= xMin && tp.h <= xMax && tp.k >= yMin && tp.k <= yMax && (
-          <g>
-            <circle cx={toSvgX(tp.h)} cy={toSvgY(tp.k)} r="6" fill={MATH_COLORS.k} stroke="#fff" strokeWidth="2" />
-            <text
-              x={toSvgX(tp.h)}
-              y={a >= 0 ? toSvgY(tp.k) + 17 : toSvgY(tp.k) - 11}
-              textAnchor="middle"
-              fontSize="11.5"
-              fontWeight="700"
-              fill={MATH_COLORS.k}
-              stroke="#ffffff"
-              strokeWidth="3.5"
-              paintOrder="stroke"
-            >
-              TP {formatCoordinate(tp.h, tp.k)}
-            </text>
-          </g>
-        )}
-
-        {/* Extra plotted points */}
-        {extraPoints.map((pt, idx) => {
-          if (pt.x < xMin - 0.5 || pt.x > xMax + 0.5 || pt.y < yMin - 0.5 || pt.y > yMax + 0.5) {
-            return null;
-          }
-          const color = pt.color ?? '#0D9488';
+        {/* Combined distinct-shape feature & extra markers with collision-free labels */}
+        {combinedMarkers.map((m, idx) => {
+          const cx = toSvgX(m.x);
+          const cy = toSvgY(m.y);
+          const color = m.color ?? MATH_COLORS.x;
+          const lp = labelPlacements[idx];
           return (
-            <g key={`ep-${idx}`}>
-              <circle
-                cx={toSvgX(pt.x)}
-                cy={toSvgY(pt.y)}
-                r={pt.kind === 'offCurve' ? 6 : 5.5}
-                fill={color}
-                stroke="#FFFFFF"
-                strokeWidth="1.8"
-              />
-              {pt.label && (
+            <g key={`mk-${idx}`}>
+              {renderMarkerShape(m.kind, cx, cy, color)}
+              {m.label && lp && (
                 <text
-                  x={toSvgX(pt.x) + 8}
-                  y={toSvgY(pt.y) - 8}
+                  x={lp.lx}
+                  y={lp.ly}
+                  textAnchor={lp.anchor}
                   fontSize="11"
                   fontWeight="700"
                   fill={color}
                   stroke="#ffffff"
-                  strokeWidth="3"
+                  strokeWidth="3.5"
                   paintOrder="stroke"
                 >
-                  {pt.label}
+                  {m.label}
                 </text>
               )}
             </g>
           );
         })}
 
-        {/* Hover preview crosshair when interactive */}
+        {/* Live pointer preview crosshair when interactive */}
         {onGridClick && hoverPt && (
           <g pointerEvents="none">
             <circle
@@ -414,8 +609,9 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
               strokeWidth="1.5"
             />
             <text
-              x={toSvgX(hoverPt[0]) + 8}
-              y={toSvgY(hoverPt[1]) - 8}
+              x={hoverPt[0] > xMax - 2 ? toSvgX(hoverPt[0]) - 8 : toSvgX(hoverPt[0]) + 8}
+              y={hoverPt[1] > yMax - 1 ? toSvgY(hoverPt[1]) + 15 : toSvgY(hoverPt[1]) - 8}
+              textAnchor={hoverPt[0] > xMax - 2 ? 'end' : 'start'}
               fontSize="11"
               fontWeight="700"
               fill="#1D4ED8"
@@ -427,19 +623,33 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
             </text>
           </g>
         )}
-
-        {/* Ghost legend */}
-        {showGhostParent && (
-          <text x={pad + 8} y={pad + 15} fontSize="10.5" fill="#64748B" fontWeight="600">
-            --- y = x² (reference)
-          </text>
-        )}
-        {targetCurve && (
-          <text x={pad + 8} y={pad + (showGhostParent ? 30 : 15)} fontSize="10.5" fill="#D97706" fontWeight="700">
-            --- {targetCurve.label ?? 'Target parabola'}
-          </text>
-        )}
       </svg>
+
+      {hasLegend && (
+        <div className="graph-legend-bar">
+          {showGhostParent && (
+            <span className="graph-legend-item" style={{ color: '#526075' }}>
+              <span className="swatch-line" /> y = x² (reference)
+            </span>
+          )}
+          {targetCurve && (
+            <span className="graph-legend-item" style={{ color: '#B45309' }}>
+              <span className="swatch-line" /> {targetCurve.label ?? 'Target parabola'}
+            </span>
+          )}
+          {previewCurve && (
+            <span className="graph-legend-item" style={{ color: MATH_COLORS.x }}>
+              <span className="swatch-line" /> {previewCurve.label ?? 'Your preview curve'}
+            </span>
+          )}
+          {linearOverlay && (
+            <span className="graph-legend-item" style={{ color: MATH_COLORS.x }}>
+              <span className="swatch-line" /> {linearOverlay.label ?? 'Line overlay'}
+            </span>
+          )}
+        </div>
+      )}
+
       {caption && <p className="svg-caption">{caption}</p>}
     </div>
   );

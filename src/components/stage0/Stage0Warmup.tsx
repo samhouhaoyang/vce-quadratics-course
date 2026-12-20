@@ -9,12 +9,14 @@ import { MathDisplay, MathInline, RichMathText } from '../common/MathText';
 interface Stage0WarmupProps {
   completedMap: Record<string, boolean>;
   onMarkDone: (id: string) => void;
+  onRecordAttempt?: (id: string, isCorrect: boolean, refresherOpened?: boolean) => void;
   onGoToStage1: () => void;
 }
 
 export const Stage0Warmup: React.FC<Stage0WarmupProps> = ({
   completedMap,
   onMarkDone,
+  onRecordAttempt,
   onGoToStage1,
 }) => {
   const [inputs, setInputs] = useState<Record<string, string>>({});
@@ -30,6 +32,7 @@ export const Stage0Warmup: React.FC<Stage0WarmupProps> = ({
     const val = customInput ?? inputs[id] ?? '';
     const res = checkAnswer(val, item.answerSpec);
     setResults((prev) => ({ ...prev, [id]: res }));
+    onRecordAttempt?.(id, res.isCorrect, false);
     if (res.isCorrect) {
       onMarkDone(id);
     } else {
@@ -45,9 +48,36 @@ export const Stage0Warmup: React.FC<Stage0WarmupProps> = ({
         <h1 className="hero-title">Check Your Algebra Toolkit Before Quadratics</h1>
         <p className="hero-desc">
           Most struggles with quadratics do not come from quadratics themselves — they come from
-          tiny negative-sign or bracket slips. Try these <strong>8 quick checks</strong>. If any
-          feel rusty, an instant zero-jump refresher opens right underneath with worked examples.
+          tiny negative-sign, fraction, or bracket slips. Try these{' '}
+          <strong>{WARMUP_CHECKS.length} quick checks</strong>. If any feel rusty, an instant
+          zero-jump refresher opens right underneath with worked examples.
         </p>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '12px' }}>
+          {WARMUP_CHECKS.map((w) => {
+            const done = !!completedMap[w.id];
+            return (
+              <button
+                key={w.id}
+                type="button"
+                className="symbol-chip"
+                style={{
+                  background: done ? 'var(--success-bg)' : '#fff',
+                  color: done ? 'var(--success-ink)' : 'var(--ink-primary)',
+                  borderColor: done ? 'var(--success-border)' : 'var(--border-subtle)',
+                  fontSize: '12px',
+                }}
+                onClick={() => {
+                  document
+                    .getElementById(`warmup-check-${w.number}`)
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+              >
+                {done ? `✓ ${w.number}` : w.number}
+              </button>
+            );
+          })}
+        </div>
 
         <div
           style={{
@@ -78,7 +108,11 @@ export const Stage0Warmup: React.FC<Stage0WarmupProps> = ({
             </div>
           </div>
 
-          <button type="button" className="btn-primary" onClick={onGoToStage1}>
+          <button
+            type="button"
+            className={completedCount >= 4 ? 'btn-primary' : 'btn-secondary'}
+            onClick={onGoToStage1}
+          >
             Continue to Stage 1: Build Intuition
             <ArrowRight size={15} />
           </button>
@@ -93,10 +127,12 @@ export const Stage0Warmup: React.FC<Stage0WarmupProps> = ({
 
           return (
             <article
+              id={`warmup-check-${item.number}`}
               key={item.id}
               className="card"
               style={{
                 borderColor: isDone ? 'var(--success-border)' : 'var(--border-subtle)',
+                scrollMarginTop: '108px',
               }}
             >
               <div
@@ -155,6 +191,7 @@ export const Stage0Warmup: React.FC<Stage0WarmupProps> = ({
                   onChange={(val) => setInputs((prev) => ({ ...prev, [item.id]: val }))}
                   onSubmit={() => handleCheck(item.id)}
                   placeholder={item.placeholder}
+                  inputMode={item.answerSpec.type === 'roots' ? 'roots' : 'number'}
                 />
               )}
 
@@ -168,9 +205,11 @@ export const Stage0Warmup: React.FC<Stage0WarmupProps> = ({
                 <button
                   type="button"
                   className="btn-secondary"
-                  onClick={() =>
-                    setOpenRefresher((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                  }
+                  onClick={() => {
+                    const willOpen = !openRefresher[item.id];
+                    setOpenRefresher((prev) => ({ ...prev, [item.id]: willOpen }));
+                    if (willOpen) onRecordAttempt?.(item.id, false, true);
+                  }}
                 >
                   <BookOpenCheck size={14} />
                   {isRefresherOpen ? 'Hide Step-by-Step Refresher' : 'Open Step-by-Step Refresher'}

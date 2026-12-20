@@ -18,7 +18,13 @@ import {
   formatQuadraticExpanded,
   formatTurningPointForm,
   latexToPlainMath,
+  MATH_COLORS,
 } from '../format';
+import {
+  buildActionPlan,
+  sanitizeProgress,
+} from '../../hooks/useCourseProgress';
+import { formatHashRoute, parseHashRoute } from '../../hooks/useHashRoute';
 import {
   generateCompletingSquareQuestion,
   generateDiscriminantFormulaQuestion,
@@ -226,6 +232,140 @@ describe('answerParser & smart diagnostics', () => {
     });
     expect(res3.isCorrect).toBe(false);
     expect(res3.feedback).toContain('flipped the x-coordinate sign');
+  });
+
+  it('emits structured ErrorTag diagnostics across failure modes', () => {
+    const negSq = checkAnswer('-9', {
+      type: 'number',
+      canonical: '9',
+      numberValue: 9,
+      diagnostics: { negativeSquaringMistake: -9 },
+    });
+    expect(negSq.errorTag).toBe('negative_squaring');
+
+    const discSign = checkAnswer('25', {
+      type: 'number',
+      canonical: '-7',
+      numberValue: -7,
+      diagnostics: { wrongDiscriminantSignValue: 25 },
+    });
+    expect(discSign.errorTag).toBe('discriminant_sign');
+
+    const flipH = checkAnswer('(-2, 5)', {
+      type: 'coordinate',
+      canonical: '(2, 5)',
+      coordinateValue: [2, 5],
+      diagnostics: { flippedVertexX: [-2, 5] },
+    });
+    expect(flipH.errorTag).toBe('flipped_vertex_x');
+
+    const swapped = checkAnswer('(5, 2)', {
+      type: 'coordinate',
+      canonical: '(2, 5)',
+      coordinateValue: [2, 5],
+      diagnostics: { swappedVertexCoords: [5, 2] },
+    });
+    expect(swapped.errorTag).toBe('swapped_coords');
+
+    const wrongRoots = checkAnswer('3, -2', {
+      type: 'roots',
+      canonical: '-3, 2',
+      rootsValues: [-3, 2],
+      diagnostics: { wrongSignRoots: [3, -2] },
+    });
+    expect(wrongRoots.errorTag).toBe('wrong_sign_roots');
+
+    const missingSecond = checkAnswer('2 + √5', {
+      type: 'roots',
+      canonical: '2 ± √5',
+      rootsValues: [2 - Math.sqrt(5), 2 + Math.sqrt(5)],
+    });
+    expect(missingSecond.errorTag).toBe('missing_second_root');
+
+    const noReal = checkAnswer('1, -1', {
+      type: 'roots',
+      canonical: 'No real solutions',
+      noRealSolutions: true,
+    });
+    expect(noReal.errorTag).toBe('no_real_confusion');
+
+    const badFormat = checkAnswer('abc', {
+      type: 'number',
+      canonical: '3',
+      numberValue: 3,
+    });
+    expect(badFormat.errorTag).toBe('format_parse');
+  });
+});
+
+function hexToRelativeLuminance(hex: string): number {
+  const clean = hex.replace('#', '');
+  const rgb = [0, 2, 4].map((i) => parseInt(clean.slice(i, i + 2), 16) / 255);
+  const lin = rgb.map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+  return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+}
+
+function contrastRatio(fgHex: string, bgHex: string): number {
+  const l1 = hexToRelativeLuminance(fgHex);
+  const l2 = hexToRelativeLuminance(bgHex);
+  const [hi, lo] = l1 >= l2 ? [l1, l2] : [l2, l1];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe('Wave 2 analytics, routing, and WCAG AA accessibility', () => {
+  it('sanitises malformed persisted progress safely', () => {
+    for (const bad of [
+      null,
+      [],
+      'corrupt',
+      { warmupCompleted: null },
+      { skillStats: { substitution: null } },
+      { missedLog: [null, 42, { skillLabel: 'Ok', promptSummary: 'x', studentAnswer: '1', expectedAnswer: '2' }] },
+    ]) {
+      const cleaned = sanitizeProgress(bad);
+      expect(cleaned.warmupCompleted).toBeTypeOf('object');
+      expect(cleaned.skillStats.substitution.attempts).toBe(0);
+      expect(Array.isArray(cleaned.missedLog)).toBe(true);
+    }
+  });
+
+  it('orders buildActionPlan by warm-up gap, top error pattern, and weak skill', () => {
+    const p = sanitizeProgress({
+      warmupCompleted: {},
+      errorCounts: { flipped_vertex_x: 4, wrong_sign_roots: 1 },
+      skillStats: {
+        substitution: { attempts: 4, correct: 1, hintsUsed: 2 },
+        factorising: { attempts: 4, correct: 4, hintsUsed: 0 },
+        completingSquare: { attempts: 0, correct: 0, hintsUsed: 0 },
+        discriminantFormula: { attempts: 0, correct: 0, hintsUsed: 0 },
+        sketching: { attempts: 0, correct: 0, hintsUsed: 0 },
+      },
+    });
+    const plan = buildActionPlan(p);
+    expect(plan.length).toBe(3);
+    expect(plan[0].hash).toBe('#stage0');
+    expect(plan[1].hash).toBe('#stage2/m3');
+    expect(plan[2].hash).toBe('#stage2/m1');
+  });
+
+  it('ensures all 7 MATH_COLORS meet WCAG AA (>= 4.5:1) against #F2EFE9', () => {
+    const bg = '#F2EFE9';
+    for (const [, hex] of Object.entries(MATH_COLORS)) {
+      expect(contrastRatio(hex, bg)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('round-trips hash routes including Stage 2 aliases', () => {
+    expect(parseHashRoute('#stage2/m3')).toEqual({
+      stage: 'stage2',
+      subtab: 'm3-completing-square',
+    });
+    expect(formatHashRoute({ stage: 'stage2', subtab: 'm3-completing-square' })).toBe(
+      '#stage2/m3'
+    );
+    expect(parseHashRoute('#stage1/lab4')).toEqual({ stage: 'stage1', subtab: 'lab4' });
+    expect(formatHashRoute({ stage: 'stage3', subtab: 'sketch' })).toBe('#stage3/sketch');
+    expect(parseHashRoute('#unknown/foo')).toEqual({ stage: 'stage0', subtab: 'foo' });
   });
 });
 

@@ -307,4 +307,145 @@ export const WARMUP_CHECKS: WarmupCheckItem[] = [
       },
     ],
   },
+  {
+    id: 'w9-common-factor',
+    number: 9,
+    title: 'Factoring Out Common & Negative Factors',
+    skillTag: 'Factorising Prep',
+    questionPrompt: 'Factorise the expression completely by pulling out the negative common factor:',
+    questionMath: '-2x^2 + 8x',
+    choices: ['-2x(x - 4)', '-2x(x + 4)', '2x(x - 4)', '-2(x^2 + 4x)'],
+    answerSpec: {
+      type: 'choice',
+      canonical: '-2x(x - 4)',
+      choiceValue: '-2x(x - 4)',
+    },
+    trapAlert:
+      'Pulling out $-2x$ flips the sign of $+8x$: $+8x \\div (-2x) = -4$. Always re-expand mentally to check!',
+    refresherTitle: 'Refresher: Common & Negative Factors',
+    refresherSummary:
+      'Divide EVERY term by the factor you pull out — including its sign. Both $x^2$ and $x$ share $x$, and both $-2$ and $+8$ share $-2$.',
+    miniExamples: [
+      {
+        label: 'Example A: Factorise $3x^2 - 6x$',
+        steps: [
+          '1. Highest common factor is $3x$.',
+          '2. Divide each term: $3x^2 \\div 3x = x$, $-6x \\div 3x = -2$.',
+          '3. Result: $3x(x - 2)$.',
+        ],
+      },
+      {
+        label: 'Example B: Factor out $-1$ from $-x^2 + 5x$',
+        steps: [
+          '1. Pull $-1$ outside: every inside sign flips.',
+          '2. Result: $-(x^2 - 5x)$. Check: $-1(-5x) = +5x$.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'w10-fractions-cancel',
+    number: 10,
+    title: 'Fraction Arithmetic & Whole-Numerator Cancelling',
+    skillTag: 'Completing Square Prep',
+    questionPrompt: 'Evaluate and leave your answer as an exact fraction:',
+    questionMath: '-\\frac{9}{4} + 1',
+    answerSpec: {
+      type: 'number',
+      canonical: '-5/4',
+      numberValue: -1.25,
+      preferExactNotice: 'Keep answers as exact fractions like -5/4 rather than decimals in VCE Exam 1.',
+    },
+    placeholder: 'e.g. -5/4',
+    trapAlert:
+      'Rewrite $1$ as $\\frac{4}{4}$ first, so $-\\frac{9}{4} + \\frac{4}{4} = \\frac{-9 + 4}{4} = -\\frac{5}{4}$. Never add only the numerator!',
+    refresherTitle: 'Refresher: Common Denominators & Cancelling',
+    refresherSummary:
+      'Convert whole numbers to match the denominator before adding/subtracting, and when simplifying fractions like $\\frac{6 \\pm 2\\sqrt{5}}{2}$, divide BOTH numerator terms.',
+    miniExamples: [
+      {
+        label: 'Example A: Compute $-\\frac{9}{4} + 2$',
+        steps: [
+          '1. Convert $2 = \\frac{8}{4}$.',
+          '2. Combine tops: $\\frac{-9 + 8}{4} = -\\frac{1}{4}$.',
+        ],
+      },
+      {
+        label: 'Example B: Simplify $\\frac{4 + 2\\sqrt{3}}{2}$',
+        steps: [
+          '1. Factor $2$ from the whole top: $\\frac{2(2 + \\sqrt{3})}{2}$.',
+          '2. Cancel $2$: $2 + \\sqrt{3}$ (both terms divided!).',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'w11-simplify-surd',
+    number: 11,
+    title: 'Simplifying Surds (Exact Values)',
+    skillTag: 'Quadratic Formula Prep',
+    questionPrompt: 'Which expression equals $\\sqrt{12}$ in simplest exact VCE form?',
+    choices: ['2√3', '3√2', '4√3', '6√2'],
+    answerSpec: {
+      type: 'choice',
+      canonical: '2√3',
+      choiceValue: '2√3',
+    },
+    trapAlert:
+      'Pull out the largest **perfect square** factor ($4, 9, 16, 25\\dots$): $12 = 4 \\times 3$, and $\\sqrt{4} = 2$, so $\\sqrt{12} = 2\\sqrt{3}$.',
+    refresherTitle: 'Refresher: Simplifying $\\sqrt{n}$',
+    refresherSummary:
+      'Split $n$ into (largest square factor) $\\times$ (leftover). Take the square root of the square factor and leave the leftover inside $\\sqrt{\\;}$.',
+    miniExamples: [
+      {
+        label: 'Example A: Simplify $\\sqrt{40}$',
+        steps: [
+          '1. $40 = 4 \\times 10$ ($4$ is a square number).',
+          '2. $\\sqrt{4} \\times \\sqrt{10} = 2\\sqrt{10}$.',
+        ],
+      },
+      {
+        label: 'Example B: Simplify $\\sqrt{28}$',
+        steps: [
+          '1. $28 = 4 \\times 7$.',
+          '2. $\\sqrt{4} \\times \\sqrt{7} = 2\\sqrt{7}$.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'w12-func-midpoint',
+    number: 12,
+    title: 'Midpoint & Symmetry Check',
+    skillTag: 'Graphing Foundations',
+    questionPrompt:
+      'A parabola crosses the $x$-axis at $x = -1$ and $x = 5$. What is the $x$-value of its axis of symmetry (halfway between them)?',
+    answerSpec: {
+      type: 'number',
+      canonical: '2',
+      numberValue: 2,
+    },
+    placeholder: 'e.g. 2',
+    trapAlert:
+      'Use the midpoint formula $\\frac{x_1 + x_2}{2}$ (add with signs, then divide by $2$): $\\frac{-1 + 5}{2} = \\frac{4}{2} = 2$.',
+    refresherTitle: 'Refresher: Function Notation $f(x)$ & Signed Midpoint',
+    refresherSummary:
+      'You will see $f(x)$ used interchangeably with $y$: $f(2)$ means "substitute $x = 2$". To find the midpoint of two symmetric $x$-intercepts, average them: $\\frac{x_1 + x_2}{2}$.',
+    miniExamples: [
+      {
+        label: 'Example A: Midpoint of $-3$ and $1$',
+        steps: [
+          '1. Add with signs: $-3 + 1 = -2$.',
+          '2. Divide by $2$: $\\frac{-2}{2} = -1$.',
+        ],
+      },
+      {
+        label: 'Example B: If $f(x) = x^2 - 1$, find $f(-2)$',
+        steps: [
+          '1. Replace $x$ with $(-2)$: $f(-2) = (-2)^2 - 1$.',
+          '2. Evaluate: $4 - 1 = 3$.',
+        ],
+      },
+    ],
+  },
 ];

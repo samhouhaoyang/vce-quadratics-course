@@ -1,14 +1,19 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Check, Copy, Download, Trash2, X } from 'lucide-react';
-import { SKILL_DISPLAY_NAMES } from '../../hooks/useCourseProgress';
+import {
+  buildActionPlan,
+  ERROR_TAG_LABELS,
+  SKILL_DISPLAY_NAMES,
+} from '../../hooks/useCourseProgress';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { latexToPlainMath } from '../../math/format';
-import { CourseProgressState, PracticeSkillId } from '../../types/course';
+import { CourseProgressState, ErrorTag, PracticeSkillId } from '../../types/course';
 
 interface ProgressReportModalProps {
   open: boolean;
   onClose: () => void;
   progress: CourseProgressState;
+  onNavigateHash?: (hash: string) => void;
   buildTextReport: (studentName: string) => string;
   onDownloadHtml: (studentName: string) => void;
   onResetProgress: () => void;
@@ -18,6 +23,7 @@ export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
   open,
   onClose,
   progress,
+  onNavigateHash,
   buildTextReport,
   onDownloadHtml,
   onResetProgress,
@@ -25,6 +31,7 @@ export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
   const [studentName, setStudentName] = useState('');
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [showAllMissed, setShowAllMissed] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -91,9 +98,16 @@ export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
   const warmupDone = Object.values(progress.warmupCompleted).filter(Boolean).length;
   const labsDone = Object.values(progress.stage1LabsVisited).filter(Boolean).length;
   const stars = Object.values(progress.matchChallengeStars).filter(Boolean).length;
+  const modulesViewed = Object.values(progress.stage2ModulesViewed).filter(Boolean).length;
   const fadedDone = Object.values(progress.fadedExamplesPassed).filter(Boolean).length;
   const spotDone = Object.values(progress.spotMistakesSolved).filter(Boolean).length;
   const wordDone = Object.values(progress.wordProblemsSolved).filter(Boolean).length;
+
+  const topErrors = (Object.entries(progress.errorCounts ?? {}) as [ErrorTag, number][])
+    .filter(([, count]) => count > 0)
+    .sort((a, b) => b[1] - a[1]);
+  const actionPlan = buildActionPlan(progress);
+  const visibleMissed = showAllMissed ? progress.missedLog : progress.missedLog.slice(0, 6);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -136,18 +150,70 @@ export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
 
           <div className="grid-2">
             <div className="card-subtle">
-              <strong>Stage 0 Warm-Up:</strong> {warmupDone} / 8 checks cleared
+              <strong>Stage 0 Warm-Up:</strong> {warmupDone} / 12 checks cleared
             </div>
             <div className="card-subtle">
               <strong>Stage 1 Intuition:</strong> {labsDone} / 6 labs • {stars} / 5 Target stars
             </div>
             <div className="card-subtle">
-              <strong>Stage 2 Guided Checks:</strong> {fadedDone} / 5 passed
+              <strong>Stage 2 Understanding:</strong> {modulesViewed} / 5 modules • {fadedDone} / 5 faded checks
             </div>
             <div className="card-subtle">
               <strong>Stage 3 Extras:</strong> {spotDone}/8 mistakes caught • {wordDone}/4 word problems
             </div>
           </div>
+
+          {actionPlan.length > 0 && (
+            <div>
+              <h3 style={{ margin: '0 0 8px', fontSize: '15px' }}>Next Session Action Plan</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {actionPlan.map((item) => (
+                  <div
+                    key={item.title}
+                    className="card-subtle"
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '10px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div style={{ fontSize: '13px' }}>
+                      <strong>{item.title}</strong>
+                      <div style={{ color: 'var(--ink-secondary)' }}>{item.reason}</div>
+                    </div>
+                    {onNavigateHash && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ padding: '6px 12px', fontSize: '12.5px' }}
+                        onClick={() => {
+                          onNavigateHash(item.hash);
+                          onClose();
+                        }}
+                      >
+                        Go →
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {topErrors.length > 0 && (
+            <div>
+              <h3 style={{ margin: '0 0 8px', fontSize: '15px' }}>Top Error Patterns</h3>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                {topErrors.slice(0, 6).map(([tag, count]) => (
+                  <span key={tag} className="badge badge-purple">
+                    {ERROR_TAG_LABELS[tag]}: {count}×
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div>
             <h3 style={{ margin: '0 0 8px', fontSize: '15px' }}>Practice Accuracy Breakdown</h3>
@@ -157,7 +223,7 @@ export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
                   <th>Skill Area</th>
                   <th>Correct / Attempts</th>
                   <th>Accuracy</th>
-                  <th>Hints</th>
+                  <th>Hints (H1/H2/Sol)</th>
                 </tr>
               </thead>
               <tbody>
@@ -165,6 +231,10 @@ export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
                   const st = progress.skillStats[sid];
                   const acc =
                     st.attempts > 0 ? `${Math.round((st.correct / st.attempts) * 100)}%` : '—';
+                  const hb = st.hintBreakdown;
+                  const hintLabel = hb
+                    ? `${st.hintsUsed} (${hb.h1}/${hb.h2}/${hb.h3})`
+                    : `${st.hintsUsed}`;
                   return (
                     <tr key={sid}>
                       <td>{SKILL_DISPLAY_NAMES[sid]}</td>
@@ -172,7 +242,7 @@ export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
                         {st.correct} / {st.attempts}
                       </td>
                       <td>{acc}</td>
-                      <td>{st.hintsUsed}</td>
+                      <td>{hintLabel}</td>
                     </tr>
                   );
                 })}
@@ -182,16 +252,51 @@ export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
 
           {progress.missedLog.length > 0 && (
             <div>
-              <h3 style={{ margin: '0 0 8px', fontSize: '15px' }}>
-                Recent Tricky Questions to Review ({progress.missedLog.length})
-              </h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '160px', overflowY: 'auto' }}>
-                {progress.missedLog.slice(0, 6).map((m) => (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginBottom: '8px',
+                }}
+              >
+                <h3 style={{ margin: 0, fontSize: '15px' }}>
+                  Recent Tricky Questions (Showing {visibleMissed.length} of{' '}
+                  {progress.missedLog.length})
+                </h3>
+                {progress.missedLog.length > 6 && (
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    style={{ fontSize: '12.5px', padding: '4px 10px' }}
+                    onClick={() => setShowAllMissed((s) => !s)}
+                  >
+                    {showAllMissed ? 'Show latest 6' : `Show all (${progress.missedLog.length})`}
+                  </button>
+                )}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '200px', overflowY: 'auto' }}>
+                {visibleMissed.map((m) => (
                   <div key={m.id} className="card-subtle" style={{ fontSize: '12.5px' }}>
-                    <strong>{m.skillLabel}:</strong> {latexToPlainMath(m.promptSummary)}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                      <strong>{m.skillLabel}</strong>
+                      {m.errorTag && (
+                        <span className="badge badge-purple" style={{ fontSize: '11px' }}>
+                          {ERROR_TAG_LABELS[m.errorTag]}
+                        </span>
+                      )}
+                    </div>
+                    <div>{latexToPlainMath(m.promptSummary)}</div>
                     <div style={{ color: 'var(--ink-secondary)' }}>
                       Answered: <code>{m.studentAnswer}</code> | Expected:{' '}
                       <code>{m.expectedAnswer}</code>
+                      {m.eventuallyCorrect && (
+                        <span style={{ color: 'var(--success-ink)', fontWeight: 700 }}>
+                          {' '}
+                          • Self-corrected ✓
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))}

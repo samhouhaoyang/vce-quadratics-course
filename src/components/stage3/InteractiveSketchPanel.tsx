@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { CheckCircle2, Eye, RefreshCw, Trash2 } from 'lucide-react';
 import { generateSketchingQuestion } from '../../math/generators';
 import { latexToPlainMath, MATH_COLORS } from '../../math/format';
-import { GeneratedQuestion, GraphMarker, PracticeSkillId } from '../../types/course';
+import { ErrorTag, GeneratedQuestion, GraphMarker, PracticeSkillId } from '../../types/course';
 import { MathDisplay } from '../common/MathText';
 import { StepByStepExample } from '../common/StepByStepExample';
 import { SvgParabolaGraph } from '../common/SvgParabolaGraph';
@@ -11,7 +11,15 @@ interface InteractiveSketchPanelProps {
   onRecordAttempt: (
     skillId: PracticeSkillId,
     isCorrect: boolean,
-    details?: { promptSummary: string; studentAnswer: string; expectedAnswer: string }
+    details?: {
+      promptSummary: string;
+      studentAnswer: string;
+      expectedAnswer: string;
+      questionId?: string;
+      errorTag?: ErrorTag;
+      assisted?: boolean;
+      isRetry?: boolean;
+    }
   ) => void;
 }
 
@@ -29,6 +37,7 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
   const [placedXInts, setPlacedXInts] = useState<[number, number][]>([]);
   const [noXIntercepts, setNoXIntercepts] = useState<boolean>(false);
   const [checked, setChecked] = useState<boolean>(false);
+  const [wrongChecks, setWrongChecks] = useState<number>(0);
   const [emptyWarn, setEmptyWarn] = useState<boolean>(false);
   const [showSolution, setShowSolution] = useState<boolean>(false);
   const [recorded, setRecorded] = useState<boolean>(false);
@@ -42,6 +51,7 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
     setPlacedXInts([]);
     setNoXIntercepts(false);
     setChecked(false);
+    setWrongChecks(0);
     setEmptyWarn(false);
     setShowSolution(false);
     setRecorded(false);
@@ -81,6 +91,37 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
         expectedXCoords.every((ex) => placedXInts.some(([px]) => px === ex));
 
   const allCorrect = tpOk && yIntOk && xIntOk;
+  const revealTrueCurve = (checked && allCorrect) || showSolution || wrongChecks >= 2;
+
+  const firstSketchErrorTag: ErrorTag | undefined = allCorrect
+    ? undefined
+    : !tpOk
+      ? 'sketch_tp'
+      : !yIntOk
+        ? 'sketch_yint'
+        : 'sketch_xint';
+
+  // Live dashed parabola through student's placed TP and one distinct non-horizontal point
+  let previewCurve: { a: number; b: number; c: number; label?: string } | undefined;
+  if (placedTp && !revealTrueCurve) {
+    const [h, k] = placedTp;
+    const candidates: [number, number][] = [];
+    if (placedYInt) candidates.push(placedYInt);
+    for (const pt of placedXInts) candidates.push(pt);
+    const guide = candidates.find(([px, py]) => px !== h && py !== k);
+    if (guide) {
+      const [px, py] = guide;
+      const aPrev = (py - k) / ((px - h) * (px - h));
+      if (Number.isFinite(aPrev) && Math.abs(aPrev) >= 0.05 && Math.abs(aPrev) <= 20) {
+        previewCurve = {
+          a: aPrev,
+          b: -2 * aPrev * h,
+          c: aPrev * h * h + k,
+          label: 'Your preview curve',
+        };
+      }
+    }
+  }
 
   const handleCheck = () => {
     if (!placedTp && !placedYInt && placedXInts.length === 0 && !noXIntercepts) {
@@ -90,19 +131,24 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
     }
     setEmptyWarn(false);
     setChecked(true);
-    if (!recorded) {
-      const xSummary = noXIntercepts
-        ? 'none'
-        : placedXInts.length > 0
-          ? placedXInts.map(([px, py]) => `(${px},${py})`).join(',')
-          : 'blank';
-      onRecordAttempt('sketching', allCorrect, {
-        promptSummary: `Sketch ${latexToPlainMath(question.promptMath)}`,
-        studentAnswer: `TP:${placedTp ? `(${placedTp[0]},${placedTp[1]})` : 'blank'} Y:${placedYInt ? `(${placedYInt[0]},${placedYInt[1]})` : 'blank'} X:${xSummary}`,
-        expectedAnswer: `TP (${truth.h},${truth.k}), Y (0,${truth.yIntercept}), X [${expectedXCoords.join(', ')}]`,
-      });
-      setRecorded(true);
+    if (!allCorrect) {
+      setWrongChecks((w) => w + 1);
     }
+    const xSummary = noXIntercepts
+      ? 'none'
+      : placedXInts.length > 0
+        ? placedXInts.map(([px, py]) => `(${px},${py})`).join(',')
+        : 'blank';
+    onRecordAttempt('sketching', allCorrect, {
+      promptSummary: `Sketch ${latexToPlainMath(question.promptMath)}`,
+      studentAnswer: `TP:${placedTp ? `(${placedTp[0]},${placedTp[1]})` : 'blank'} Y:${placedYInt ? `(${placedYInt[0]},${placedYInt[1]})` : 'blank'} X:${xSummary}`,
+      expectedAnswer: `TP (${truth.h},${truth.k}), Y (0,${truth.yIntercept}), X [${expectedXCoords.join(', ')}]`,
+      questionId: question.id,
+      errorTag: firstSketchErrorTag,
+      assisted: showSolution,
+      isRetry: recorded,
+    });
+    if (!recorded) setRecorded(true);
   };
 
   const markers: GraphMarker[] = [];
@@ -168,6 +214,7 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
                 className={`choice-btn ${tool === 'tp' ? 'selected' : ''}`}
                 onClick={() => setTool('tp')}
               >
+                <span className="swatch-shape swatch-diamond" style={{ background: MATH_COLORS.k, marginRight: '8px', verticalAlign: 'middle' }} />
                 Place Turning Point{' '}
                 {placedTp && (
                   <strong style={{ float: 'right', color: MATH_COLORS.k }}>
@@ -181,6 +228,7 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
                 className={`choice-btn ${tool === 'yint' ? 'selected' : ''}`}
                 onClick={() => setTool('yint')}
               >
+                <span className="swatch-shape swatch-circle" style={{ background: MATH_COLORS.c, marginRight: '8px', verticalAlign: 'middle' }} />
                 Place y-intercept (on the y-axis){' '}
                 {placedYInt && (
                   <strong style={{ float: 'right', color: MATH_COLORS.c }}>
@@ -194,6 +242,7 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
                 className={`choice-btn ${tool === 'xint' ? 'selected' : ''}`}
                 onClick={() => setTool('xint')}
               >
+                <span className="swatch-shape swatch-ring" style={{ borderColor: MATH_COLORS.x, marginRight: '8px', verticalAlign: 'middle' }} />
                 Place x-intercept(s) (up to 2, click again to remove){' '}
                 {placedXInts.length > 0 && (
                   <strong style={{ float: 'right', color: MATH_COLORS.x }}>
@@ -270,22 +319,44 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '13px' }}>
                   <strong>Feature Checklist:</strong>
                   <div>
-                    • Turning point: {tpOk ? '✓ Correct' : '✗ Not quite — check h = -b/(2a) and substitute for k.'}
+                    • Turning point:{' '}
+                    {tpOk
+                      ? '✓ Correct'
+                      : !placedTp
+                        ? '○ Not placed yet — pick the Turning Point tool and click (h, k).'
+                        : placedTp[0] === -truth.h && truth.h !== 0 && placedTp[1] === truth.k
+                          ? '✗ Placed incorrectly — your x-coordinate sign is flipped! Check inside (x - h)².'
+                          : '✗ Placed incorrectly — check h = -b/(2a) and substitute back for k.'}
                   </div>
                   <div>
                     • y-intercept:{' '}
                     {yIntOk
                       ? '✓ Correct'
-                      : '✗ Remember the y-intercept always sits on the y-axis (x = 0) at (0, c).'}
+                      : !placedYInt
+                        ? '○ Not placed yet — pick the y-intercept tool and click on the y-axis (x = 0).'
+                        : placedYInt[0] !== 0
+                          ? `✗ Placed incorrectly — (${placedYInt[0]}, ${placedYInt[1]}) is off the y-axis! Always set x = 0.`
+                          : '✗ Placed incorrectly — check the value of y when x = 0.'}
                   </div>
                   <div>
                     • x-intercepts:{' '}
                     {xIntOk
                       ? '✓ Correct'
                       : expectedXCoords.length === 0
-                        ? '✗ Check the discriminant / vertex direction — does this parabola cross the x-axis?'
-                        : '✗ Set y = 0 and solve (remember x-intercepts sit on the x-axis where y = 0!).'}
+                        ? placedXInts.length === 0 && !noXIntercepts
+                          ? '○ Not answered yet — check whether Δ < 0 (no x-intercepts).'
+                          : '✗ Placed incorrectly — this parabola does not cross the x-axis (tick "NO x-intercepts").'
+                        : placedXInts.length === 0 && !noXIntercepts
+                          ? '○ Not placed yet — solve y = 0 and plot the x-intercept(s) on the x-axis.'
+                          : placedXInts.some(([, py]) => py !== 0)
+                            ? '✗ Placed incorrectly — x-intercepts must sit ON the x-axis where y = 0.'
+                            : '✗ Placed incorrectly — check all solutions to y = 0.'}
                   </div>
+                  {!revealTrueCurve && wrongChecks === 1 && (
+                    <div style={{ marginTop: '4px', fontStyle: 'italic' }}>
+                      Adjust your points and try again — the true curve stays hidden until you nail it or try twice!
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -301,7 +372,8 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
             xMax={7}
             yMin={-10}
             yMax={10}
-            showMainCurve={checked || showSolution}
+            showMainCurve={revealTrueCurve}
+            previewCurve={previewCurve}
             highlightVertex={checked && allCorrect}
             highlightYIntercept={checked && allCorrect}
             highlightXIntercepts={checked && allCorrect}
@@ -309,9 +381,11 @@ export const InteractiveSketchPanel: React.FC<InteractiveSketchPanelProps> = ({
             extraPoints={markers}
             onGridClick={handleGridClick}
             caption={
-              checked || showSolution
+              revealTrueCurve
                 ? 'Solid blue curve shows the true parabola against your plotted points.'
-                : 'Hover and click grid intersections to plot your key points.'
+                : previewCurve
+                  ? 'Dashed line previews the parabola passing through your plotted Turning Point and guide point!'
+                  : 'Plot your Turning Point plus one more point to preview a live dashed curve.'
             }
           />
         </div>

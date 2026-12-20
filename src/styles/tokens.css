@@ -9,7 +9,7 @@
 
   --ink-primary: #1E293B;
   --ink-secondary: #475569;
-  --ink-muted: #64748B;
+  --ink-muted: #526075;
 
   /* Brand & stage accent */
   --accent-primary: #1D4ED8;
@@ -37,14 +37,14 @@
   --micro-ink: #166534;
   --micro-border: #BBF7D0;
 
-  /* Mathematical colour coding (consistent across formulas, steps & graphs) */
-  --math-a: #E11D48;
-  --math-b: #D97706;
-  --math-c: #059669;
-  --math-h: #2563EB;
-  --math-k: #7C3AED;
-  --math-x: #0D9488;
-  --math-y: #4F46E5;
+  /* Mathematical colour coding — WCAG AA >= 4.5:1 on #F2EFE9 */
+  --math-a: #BE123C;
+  --math-b: #9A4806;
+  --math-c: #046C4E;
+  --math-h: #1D4ED8;
+  --math-k: #7E22CE;
+  --math-x: #0F766E;
+  --math-y: #3730A3;
 
   /* Typography */
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;

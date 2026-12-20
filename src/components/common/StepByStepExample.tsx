@@ -15,15 +15,18 @@ import { SvgParabolaGraph } from './SvgParabolaGraph';
 interface StepByStepExampleProps {
   example: WorkedExample;
   initialRevealAll?: boolean;
+  onInteract?: () => void;
 }
 
 export const StepByStepExample: React.FC<StepByStepExampleProps> = ({
   example,
   initialRevealAll = false,
+  onInteract,
 }) => {
   const [revealedCount, setRevealedCount] = useState<number>(
     initialRevealAll ? example.steps.length : 1
   );
+  const [peekGraph, setPeekGraph] = useState(false);
   const [openWhy, setOpenWhy] = useState<Record<string, boolean>>({});
   const [openMicro, setOpenMicro] = useState<Record<string, boolean>>({});
   const [openTrap, setOpenTrap] = useState<Record<string, boolean>>({});
@@ -33,10 +36,12 @@ export const StepByStepExample: React.FC<StepByStepExampleProps> = ({
     setter: React.Dispatch<React.SetStateAction<Record<string, boolean>>>,
     id: string
   ) => {
+    onInteract?.();
     setter((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const allRevealed = revealedCount >= example.steps.length;
+  const showGraphDetails = allRevealed || peekGraph;
 
   return (
     <article className="example-card">
@@ -64,7 +69,10 @@ export const StepByStepExample: React.FC<StepByStepExampleProps> = ({
             <button
               type="button"
               className="btn-primary"
-              onClick={() => setRevealedCount((c) => Math.min(example.steps.length, c + 1))}
+              onClick={() => {
+                onInteract?.();
+                setRevealedCount((c) => Math.min(example.steps.length, c + 1));
+              }}
             >
               Next Step ({revealedCount}/{example.steps.length})
               <ChevronRight size={15} />
@@ -73,7 +81,10 @@ export const StepByStepExample: React.FC<StepByStepExampleProps> = ({
           <button
             type="button"
             className="btn-secondary"
-            onClick={() => setRevealedCount(allRevealed ? 1 : example.steps.length)}
+            onClick={() => {
+              onInteract?.();
+              setRevealedCount(allRevealed ? 1 : example.steps.length);
+            }}
           >
             {allRevealed ? (
               <>
@@ -129,6 +140,7 @@ export const StepByStepExample: React.FC<StepByStepExampleProps> = ({
                           <button
                             type="button"
                             className={`toggle-pill why ${isWhyOpen ? 'open' : ''}`}
+                            aria-expanded={isWhyOpen}
                             onClick={() => toggleMap(setOpenWhy, step.id)}
                           >
                             <HelpCircle size={13} />
@@ -139,6 +151,7 @@ export const StepByStepExample: React.FC<StepByStepExampleProps> = ({
                           <button
                             type="button"
                             className={`toggle-pill micro ${isMicroOpen ? 'open' : ''}`}
+                            aria-expanded={isMicroOpen}
                             onClick={() => toggleMap(setOpenMicro, step.id)}
                           >
                             <ListChecks size={13} />
@@ -149,6 +162,7 @@ export const StepByStepExample: React.FC<StepByStepExampleProps> = ({
                           <button
                             type="button"
                             className={`toggle-pill trap ${isTrapOpen ? 'open' : ''}`}
+                            aria-expanded={isTrapOpen}
                             onClick={() => toggleMap(setOpenTrap, step.id)}
                           >
                             <AlertTriangle size={13} />
@@ -201,7 +215,11 @@ export const StepByStepExample: React.FC<StepByStepExampleProps> = ({
                 <button
                   type="button"
                   className="btn-ghost"
-                  onClick={() => setShowCas((s) => !s)}
+                  aria-expanded={showCas}
+                  onClick={() => {
+                    onInteract?.();
+                    setShowCas((s) => !s);
+                  }}
                 >
                   <Calculator size={14} />
                   {showCas ? 'Hide VCE CAS Check Tip' : 'Show VCE CAS Check Tip'}
@@ -217,7 +235,50 @@ export const StepByStepExample: React.FC<StepByStepExampleProps> = ({
 
           {example.graph && (
             <div>
-              <SvgParabolaGraph {...example.graph} />
+              {!allRevealed && (
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '8px',
+                    marginBottom: '8px',
+                    fontSize: '12.5px',
+                    color: 'var(--ink-muted)',
+                  }}
+                >
+                  <span>
+                    {peekGraph
+                      ? 'Peeking at final markers.'
+                      : 'Finish all steps to reveal key point labels.'}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    style={{ fontSize: '12.5px', padding: '4px 10px' }}
+                    aria-expanded={peekGraph}
+                    onClick={() => {
+                      onInteract?.();
+                      setPeekGraph((p) => !p);
+                    }}
+                  >
+                    <Eye size={13} />
+                    {peekGraph ? 'Hide labels' : 'Peek final graph'}
+                  </button>
+                </div>
+              )}
+              <SvgParabolaGraph
+                {...example.graph}
+                highlightVertex={showGraphDetails ? example.graph.highlightVertex : false}
+                highlightXIntercepts={showGraphDetails ? example.graph.highlightXIntercepts : false}
+                highlightYIntercept={showGraphDetails ? example.graph.highlightYIntercept : false}
+                showAxisOfSymmetry={showGraphDetails ? example.graph.showAxisOfSymmetry : false}
+                caption={
+                  showGraphDetails
+                    ? example.graph.caption
+                    : 'Reveal all steps (or click "Peek final graph") to inspect the exact labelled key points.'
+                }
+              />
             </div>
           )}
         </div>

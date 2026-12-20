@@ -3,7 +3,7 @@ import { Lightbulb, RefreshCw } from 'lucide-react';
 import { checkAnswer } from '../../math/answerParser';
 import { latexToPlainMath } from '../../math/format';
 import { generateQuestionForSkill } from '../../math/generators';
-import { AnswerCheckResult, GeneratedQuestion, PracticeSkillId } from '../../types/course';
+import { AnswerCheckResult, ErrorTag, GeneratedQuestion, PracticeSkillId } from '../../types/course';
 import { MathInputBar } from '../common/MathInputBar';
 import { MathDisplay, RichMathText } from '../common/MathText';
 import { StepByStepExample } from '../common/StepByStepExample';
@@ -12,9 +12,17 @@ interface ProceduralPracticePanelProps {
   onRecordAttempt: (
     skillId: PracticeSkillId,
     isCorrect: boolean,
-    details?: { promptSummary: string; studentAnswer: string; expectedAnswer: string }
+    details?: {
+      promptSummary: string;
+      studentAnswer: string;
+      expectedAnswer: string;
+      questionId?: string;
+      errorTag?: ErrorTag;
+      assisted?: boolean;
+      isRetry?: boolean;
+    }
   ) => void;
-  onRecordHint: (skillId: PracticeSkillId) => void;
+  onRecordHint: (skillId: PracticeSkillId, level?: 1 | 2 | 3) => void;
 }
 
 const SKILLS: { id: Exclude<PracticeSkillId, 'sketching'>; label: string }[] = [
@@ -28,13 +36,15 @@ export const ProceduralPracticePanel: React.FC<ProceduralPracticePanelProps> = (
   onRecordAttempt,
   onRecordHint,
 }) => {
-  const [skillId, setSkillId] = useState<Exclude<PracticeSkillId, 'sketching'>>('factorising');
+  const [skillId, setSkillId] = useState<Exclude<PracticeSkillId, 'sketching'>>('substitution');
   const [question, setQuestion] = useState<GeneratedQuestion>(() =>
-    generateQuestionForSkill('factorising')
+    generateQuestionForSkill('substitution')
   );
   const [input, setInput] = useState('');
   const [result, setResult] = useState<AnswerCheckResult | null>(null);
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2 | 3>(0);
+  const [wrongCount, setWrongCount] = useState(0);
+  const [autoHinted, setAutoHinted] = useState(false);
   const [hasRecordedCurrent, setHasRecordedCurrent] = useState(false);
 
   const loadNewQuestion = (targetSkill: Exclude<PracticeSkillId, 'sketching'>) => {
@@ -43,31 +53,57 @@ export const ProceduralPracticePanel: React.FC<ProceduralPracticePanelProps> = (
     setInput('');
     setResult(null);
     setHintLevel(0);
+    setWrongCount(0);
+    setAutoHinted(false);
     setHasRecordedCurrent(false);
   };
+
+  const inputMode: 'number' | 'coordinate' | 'roots' =
+    question.answerSpec.type === 'coordinate'
+      ? 'coordinate'
+      : question.answerSpec.type === 'number'
+        ? 'number'
+        : 'roots';
 
   const handleCheck = () => {
     const res = checkAnswer(input, question.answerSpec);
     setResult(res);
     const isUnparseable =
-      res.tone === 'warning' &&
-      (res.feedback.startsWith('Could not') || res.feedback.startsWith('Enter a coordinate'));
-    if (!hasRecordedCurrent && input.trim() && !isUnparseable) {
+      res.errorTag === 'format_parse' ||
+      (res.tone === 'warning' &&
+        (res.feedback.startsWith('Could not') || res.feedback.startsWith('Enter a coordinate')));
+    if (input.trim() && !isUnparseable) {
+      const isRetry = hasRecordedCurrent;
       onRecordAttempt(skillId, res.isCorrect, {
         promptSummary: `${question.tag}: ${latexToPlainMath(question.promptMath)}`,
         studentAnswer: input.trim(),
         expectedAnswer: question.answerSpec.canonical,
+        questionId: question.id,
+        errorTag: res.isCorrect ? undefined : res.errorTag ?? 'other',
+        assisted: hintLevel >= 3,
+        isRetry,
       });
-      setHasRecordedCurrent(true);
+      if (!hasRecordedCurrent) setHasRecordedCurrent(true);
+
+      if (!res.isCorrect) {
+        const nextWrong = wrongCount + 1;
+        setWrongCount(nextWrong);
+        if (nextWrong >= 2 && hintLevel === 0) {
+          setHintLevel(1);
+          setAutoHinted(true);
+          onRecordHint(skillId, 1);
+        }
+      }
     }
   };
 
   const advanceHint = () => {
     if (hintLevel < 3) {
+      const nextLevel = Math.min(3, hintLevel + 1) as 1 | 2 | 3;
       if (!result?.isCorrect) {
-        onRecordHint(skillId);
+        onRecordHint(skillId, nextLevel);
       }
-      setHintLevel((h) => Math.min(3, h + 1) as 0 | 1 | 2 | 3);
+      setHintLevel(nextLevel);
     }
   };
 
@@ -145,6 +181,7 @@ export const ProceduralPracticePanel: React.FC<ProceduralPracticePanelProps> = (
       ) : (
         <MathInputBar
           value={input}
+          inputMode={inputMode}
           onChange={(val) => {
             setInput(val);
             if (result) setResult(null);
@@ -160,6 +197,11 @@ export const ProceduralPracticePanel: React.FC<ProceduralPracticePanelProps> = (
       {result && (
         <div className={`feedback-box ${result.tone}`}>
           <RichMathText text={result.feedback} />
+          {result.isCorrect && wrongCount > 0 && (
+            <div style={{ marginTop: '4px', fontWeight: 700 }}>
+              Great recovery — spotting your own slip is how VCE exam marks stick!
+            </div>
+          )}
         </div>
       )}
 
@@ -189,7 +231,7 @@ export const ProceduralPracticePanel: React.FC<ProceduralPracticePanelProps> = (
 
       {hintLevel >= 1 && (
         <div className="drawer-box why" style={{ marginTop: '12px' }}>
-          <strong>Hint 1 (Direction): </strong>
+          <strong>{autoHinted ? 'Hint 1 — Opened automatically after 2 tries: ' : 'Hint 1 (Direction): '}</strong>
           <RichMathText text={question.hint1} />
         </div>
       )}

@@ -1,40 +1,71 @@
 import React, { useState } from 'react';
 import { BarChart3, ClipboardList, Compass, PenTool, SearchCheck, Sparkles } from 'lucide-react';
 import { SKILL_DISPLAY_NAMES } from '../../hooks/useCourseProgress';
-import { CourseProgressState, PracticeSkillId } from '../../types/course';
+import { CourseProgressState, ErrorTag, PracticeSkillId } from '../../types/course';
 import { InteractiveSketchPanel } from './InteractiveSketchPanel';
 import { ProceduralPracticePanel } from './ProceduralPracticePanel';
 import { ProgressReportModal } from './ProgressReportModal';
 import { SpotTheMistakePanel } from './SpotTheMistakePanel';
 import { WordProblemsPanel } from './WordProblemsPanel';
 
+type PracticeMode = 'procedural' | 'spot' | 'sketch' | 'word';
+const VALID_MODES: PracticeMode[] = ['procedural', 'spot', 'sketch', 'word'];
+
 interface Stage3PracticeProps {
+  activeMode?: string;
+  onSelectMode?: (mode: string) => void;
   progress: CourseProgressState;
   onRecordAttempt: (
     skillId: PracticeSkillId,
     isCorrect: boolean,
-    details?: { promptSummary: string; studentAnswer: string; expectedAnswer: string }
+    details?: {
+      promptSummary: string;
+      studentAnswer: string;
+      expectedAnswer: string;
+      questionId?: string;
+      errorTag?: ErrorTag;
+      assisted?: boolean;
+      isRetry?: boolean;
+    }
   ) => void;
-  onRecordHint: (skillId: PracticeSkillId) => void;
+  onRecordHint: (skillId: PracticeSkillId, level?: 1 | 2 | 3) => void;
   onMarkSpotMistake: (id: string) => void;
+  onRecordSpotWrong?: (id: string, lineNumber: number, trapName: string) => void;
   onMarkWordProblem: (id: string) => void;
+  onMarkWordPart?: (partId: string) => void;
+  onNavigateHash?: (hash: string) => void;
   buildTextReport: (studentName: string) => string;
   onDownloadHtml: (studentName: string) => void;
   onResetProgress: () => void;
 }
 
 export const Stage3Practice: React.FC<Stage3PracticeProps> = ({
+  activeMode,
+  onSelectMode,
   progress,
   onRecordAttempt,
   onRecordHint,
   onMarkSpotMistake,
+  onRecordSpotWrong,
   onMarkWordProblem,
+  onMarkWordPart,
+  onNavigateHash,
   buildTextReport,
   onDownloadHtml,
   onResetProgress,
 }) => {
-  const [mode, setMode] = useState<'procedural' | 'spot' | 'sketch' | 'word'>('procedural');
+  const [localMode, setLocalMode] = useState<PracticeMode>('procedural');
   const [reportOpen, setReportOpen] = useState(false);
+
+  const mode: PracticeMode =
+    activeMode && VALID_MODES.includes(activeMode as PracticeMode)
+      ? (activeMode as PracticeMode)
+      : localMode;
+
+  const selectMode = (next: PracticeMode) => {
+    setLocalMode(next);
+    onSelectMode?.(next);
+  };
 
   const totalAttempts = Object.values(progress.skillStats).reduce((s, x) => s + x.attempts, 0);
   const totalCorrect = Object.values(progress.skillStats).reduce((s, x) => s + x.correct, 0);
@@ -111,32 +142,40 @@ export const Stage3Practice: React.FC<Stage3PracticeProps> = ({
         </div>
       </section>
 
-      <div className="subtab-bar">
+      <div className="subtab-bar" role="tablist" aria-label="Stage 3 practice modes">
         <button
           type="button"
+          role="tab"
+          aria-selected={mode === 'procedural'}
           className={`subtab-btn ${mode === 'procedural' ? 'active' : ''}`}
-          onClick={() => setMode('procedural')}
+          onClick={() => selectMode('procedural')}
         >
           <Sparkles size={15} /> Infinite Practice Generator
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={mode === 'spot'}
           className={`subtab-btn ${mode === 'spot' ? 'active' : ''}`}
-          onClick={() => setMode('spot')}
+          onClick={() => selectMode('spot')}
         >
           <SearchCheck size={15} /> Spot the Mistake
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={mode === 'sketch'}
           className={`subtab-btn ${mode === 'sketch' ? 'active' : ''}`}
-          onClick={() => setMode('sketch')}
+          onClick={() => selectMode('sketch')}
         >
           <PenTool size={15} /> Interactive Sketching
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={mode === 'word'}
           className={`subtab-btn ${mode === 'word' ? 'active' : ''}`}
-          onClick={() => setMode('word')}
+          onClick={() => selectMode('word')}
         >
           <Compass size={15} /> VCE Word Problems
         </button>
@@ -161,6 +200,7 @@ export const Stage3Practice: React.FC<Stage3PracticeProps> = ({
         <SpotTheMistakePanel
           solvedMap={progress.spotMistakesSolved}
           onMarkSolved={onMarkSpotMistake}
+          onWrongPick={onRecordSpotWrong}
         />
       )}
 
@@ -169,7 +209,9 @@ export const Stage3Practice: React.FC<Stage3PracticeProps> = ({
       {mode === 'word' && (
         <WordProblemsPanel
           solvedMap={progress.wordProblemsSolved}
+          partsSolvedMap={progress.wordProblemPartsSolved}
           onMarkSolved={onMarkWordProblem}
+          onMarkPartSolved={onMarkWordPart}
         />
       )}
 
@@ -177,6 +219,7 @@ export const Stage3Practice: React.FC<Stage3PracticeProps> = ({
         open={reportOpen}
         onClose={() => setReportOpen(false)}
         progress={progress}
+        onNavigateHash={onNavigateHash}
         buildTextReport={buildTextReport}
         onDownloadHtml={onDownloadHtml}
         onResetProgress={onResetProgress}

@@ -1,13 +1,13 @@
 import { cleanZero, discriminant, gcd, simplifyFraction, simplifySurd } from './algebra';
 
 export const MATH_COLORS = {
-  a: '#E11D48',
-  b: '#D97706',
-  c: '#059669',
-  h: '#2563EB',
-  k: '#7C3AED',
-  x: '#0D9488',
-  y: '#4F46E5',
+  a: '#BE123C',
+  b: '#9A4806',
+  c: '#046C4E',
+  h: '#1D4ED8',
+  k: '#7E22CE',
+  x: '#0F766E',
+  y: '#3730A3',
 } as const;
 
 export function colorTex(hex: string, expr: string): string {
@@ -43,13 +43,18 @@ export function formatSignedTerm(
 
   const absVal = Math.abs(c);
   const magStr = variable && absVal === 1 ? '' : formatNumber(absVal);
-  const coloredMag = colorHex && magStr ? colorTex(colorHex, magStr) : magStr;
-  const body = `${coloredMag}${variable}`;
 
   if (isFirst) {
-    return c < 0 ? `-${body}` : body;
+    if (c < 0) {
+      const signed = colorHex ? colorTex(colorHex, `-${magStr}`) : `-${magStr}`;
+      return `${signed}${variable}`;
+    }
+    const coloredMag = colorHex && magStr ? colorTex(colorHex, magStr) : magStr;
+    return `${coloredMag}${variable}`;
   }
-  return c < 0 ? ` - ${body}` : ` + ${body}`;
+
+  const coloredMag = colorHex && magStr ? colorTex(colorHex, magStr) : magStr;
+  return c < 0 ? ` - ${coloredMag}${variable}` : ` + ${coloredMag}${variable}`;
 }
 
 export interface FormatQuadraticOptions {
@@ -203,7 +208,9 @@ export function formatFactorisedForm(
   const formatFactor = (r: number): string => {
     if (r === 0) return 'x';
     const op = r > 0 ? '-' : '+';
-    return `(x ${op} ${formatNumber(Math.abs(r))})`;
+    const mag = formatNumber(Math.abs(r));
+    const magText = colorCoded ? colorTex(MATH_COLORS.x, mag) : mag;
+    return `(x ${op} ${magText})`;
   };
 
   let body: string;

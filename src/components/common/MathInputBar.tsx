@@ -10,6 +10,7 @@ interface MathInputBarProps {
   showNoSolutionChip?: boolean;
   submitLabel?: string;
   disabled?: boolean;
+  inputMode?: 'number' | 'coordinate' | 'roots';
 }
 
 const SYMBOL_CHIPS = [
@@ -22,6 +23,12 @@ const SYMBOL_CHIPS = [
   { label: ')', insert: ')', title: 'Insert closing bracket' },
   { label: '-', insert: '-', title: 'Insert minus sign (-)' },
 ];
+
+const CHIPS_BY_MODE: Record<'number' | 'coordinate' | 'roots', string[]> = {
+  number: ['-', '/'],
+  coordinate: ['(', ')', ',', '-', '/'],
+  roots: ['±', '√', '²', '/', ',', '(', ')', '-'],
+};
 
 function toLiveKatexPreview(raw: string): string | null {
   const s = raw.trim();
@@ -58,8 +65,11 @@ export const MathInputBar: React.FC<MathInputBarProps> = ({
   showNoSolutionChip = false,
   submitLabel = 'Check Answer',
   disabled = false,
+  inputMode = 'roots',
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  const allowedLabels = CHIPS_BY_MODE[inputMode];
+  const visibleChips = SYMBOL_CHIPS.filter((c) => allowedLabels.includes(c.label));
 
   const insertText = (snippet: string) => {
     if (disabled) return;
@@ -111,7 +121,7 @@ export const MathInputBar: React.FC<MathInputBarProps> = ({
       </div>
 
       <div className="symbol-chips">
-        {SYMBOL_CHIPS.map((chip) => (
+        {visibleChips.map((chip) => (
           <button
             key={chip.label}
             type="button"

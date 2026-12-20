@@ -70,6 +70,16 @@ export const MethodDecisionMap: React.FC = () => {
         Click the clue you notice in a problem to see the quickest, safest VCE strategy:
       </p>
 
+      <div
+        className="feedback-box warning"
+        style={{ marginBottom: '14px', fontSize: '13.5px' }}
+      >
+        <strong>Step 0 (Always Check First):</strong> Rearrange the equation so{' '}
+        <strong>RHS = 0</strong> before factorising or applying the Quadratic Formula — the{' '}
+        <em>only</em> shortcut exception is isolating a single square like{' '}
+        <RichMathText text="$(x - 3)^2 = 7$" />.
+      </div>
+
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
         {CASES.map((c) => (
           <button

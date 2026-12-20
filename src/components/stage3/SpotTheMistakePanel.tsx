@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
-import { CheckCircle2, SearchX, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, SearchX, XCircle } from 'lucide-react';
 import { SPOT_MISTAKE_ITEMS } from '../../data/spotMistakeData';
 import { MathDisplay, RichMathText } from '../common/MathText';
 
 interface SpotTheMistakePanelProps {
   solvedMap: Record<string, boolean>;
   onMarkSolved: (id: string) => void;
+  onWrongPick?: (id: string, lineNumber: number, trapName: string) => void;
 }
 
 export const SpotTheMistakePanel: React.FC<SpotTheMistakePanelProps> = ({
   solvedMap,
   onMarkSolved,
+  onWrongPick,
 }) => {
   const [selectedIdx, setSelectedIdx] = useState<number>(0);
   const [pickedLine, setPickedLine] = useState<Record<string, number | null>>({});
@@ -24,6 +26,8 @@ export const SpotTheMistakePanel: React.FC<SpotTheMistakePanelProps> = ({
     setPickedLine((prev) => ({ ...prev, [item.id]: lineNum }));
     if (lineNum === item.buggyLineNumber) {
       onMarkSolved(item.id);
+    } else {
+      onWrongPick?.(item.id, lineNum, item.trapName);
     }
   };
 
@@ -102,7 +106,7 @@ export const SpotTheMistakePanel: React.FC<SpotTheMistakePanelProps> = ({
                 <MathDisplay math={ln.math} />
               </div>
               <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                Click if buggy
+                Tap if wrong
               </span>
             </button>
           );
@@ -145,6 +149,18 @@ export const SpotTheMistakePanel: React.FC<SpotTheMistakePanelProps> = ({
               Correct Answer: <MathDisplay math={item.finalAnswerMath} />
             </div>
           </div>
+
+          {selectedIdx < SPOT_MISTAKE_ITEMS.length - 1 && (
+            <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => setSelectedIdx((i) => Math.min(SPOT_MISTAKE_ITEMS.length - 1, i + 1))}
+              >
+                Next Mistake <ArrowRight size={15} />
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

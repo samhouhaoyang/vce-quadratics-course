@@ -9,16 +9,22 @@ import { SvgParabolaGraph } from '../common/SvgParabolaGraph';
 
 interface WordProblemsPanelProps {
   solvedMap: Record<string, boolean>;
+  partsSolvedMap?: Record<string, boolean>;
   onMarkSolved: (id: string) => void;
+  onMarkPartSolved?: (partId: string) => void;
 }
 
 export const WordProblemsPanel: React.FC<WordProblemsPanelProps> = ({
   solvedMap,
+  partsSolvedMap = {},
   onMarkSolved,
+  onMarkPartSolved,
 }) => {
   const [idx, setIdx] = useState(0);
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [results, setResults] = useState<Record<string, AnswerCheckResult>>({});
+  const [wrongCounts, setWrongCounts] = useState<Record<string, number>>({});
+  const [autoHinted, setAutoHinted] = useState<Record<string, boolean>>({});
   const [hintsOpen, setHintsOpen] = useState<Record<string, boolean>>({});
   const [solutionsOpen, setSolutionsOpen] = useState<Record<string, boolean>>({});
 
@@ -26,18 +32,30 @@ export const WordProblemsPanel: React.FC<WordProblemsPanelProps> = ({
   const solvedCount = WORD_PROBLEMS.filter((wp) => solvedMap[wp.id]).length;
   const revealGraphAnswers =
     !!solvedMap[problem.id] ||
-    problem.parts.every((p) => results[p.id]?.isCorrect) ||
+    problem.parts.every((p) => results[p.id]?.isCorrect || partsSolvedMap[p.id]) ||
     problem.parts.some((p) => solutionsOpen[p.id]);
 
   const handleCheckPart = (partId: string) => {
     const part = problem.parts.find((p) => p.id === partId);
     if (!part) return;
-    const res = checkAnswer(inputs[partId] ?? '', part.answerSpec);
+    const raw = inputs[partId] ?? '';
+    const res = checkAnswer(raw, part.answerSpec);
     const nextResults = { ...results, [partId]: res };
     setResults(nextResults);
 
+    if (res.isCorrect) {
+      onMarkPartSolved?.(partId);
+    } else if (raw.trim()) {
+      const nextWrong = (wrongCounts[partId] ?? 0) + 1;
+      setWrongCounts((prev) => ({ ...prev, [partId]: nextWrong }));
+      if (nextWrong >= 2 && !hintsOpen[partId]) {
+        setHintsOpen((prev) => ({ ...prev, [partId]: true }));
+        setAutoHinted((prev) => ({ ...prev, [partId]: true }));
+      }
+    }
+
     const allPartsDone = problem.parts.every((p) =>
-      p.id === partId ? res.isCorrect : nextResults[p.id]?.isCorrect
+      p.id === partId ? res.isCorrect : nextResults[p.id]?.isCorrect || partsSolvedMap[p.id]
     );
     if (allPartsDone) {
       onMarkSolved(problem.id);
@@ -91,11 +109,12 @@ export const WordProblemsPanel: React.FC<WordProblemsPanelProps> = ({
 
           {problem.parts.map((part, pIdx) => {
             const res = results[part.id];
+            const isPartSolved = !!res?.isCorrect || !!partsSolvedMap[part.id];
             return (
               <div key={part.id} className="step-item">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                   <span className="step-num-badge">Part {String.fromCharCode(65 + pIdx)}</span>
-                  {res?.isCorrect && (
+                  {isPartSolved && (
                     <span className="badge badge-green">
                       <CheckCircle2 size={13} /> Solved
                     </span>
@@ -107,6 +126,7 @@ export const WordProblemsPanel: React.FC<WordProblemsPanelProps> = ({
 
                 <MathInputBar
                   value={inputs[part.id] ?? ''}
+                  inputMode="number"
                   onChange={(val) => {
                     setInputs((prev) => ({ ...prev, [part.id]: val }));
                     if (results[part.id]) {
@@ -148,7 +168,7 @@ export const WordProblemsPanel: React.FC<WordProblemsPanelProps> = ({
 
                 {hintsOpen[part.id] && (
                   <div className="drawer-box why" style={{ marginTop: '8px' }}>
-                    <strong>Hint: </strong>
+                    <strong>{autoHinted[part.id] ? 'Auto-Hint (after 2 tries): ' : 'Hint: '}</strong>
                     <RichMathText text={part.hint} />
                   </div>
                 )}

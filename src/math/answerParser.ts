@@ -399,6 +399,7 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
         isCorrect: false,
         feedback: 'Could not read that number. Try an integer, decimal, or fraction like -3/2.',
         tone: 'warning',
+        errorTag: 'format_parse',
       };
     }
     const target = spec.numberValue ?? 0;
@@ -426,6 +427,7 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
         feedback:
           'Watch the negative-squaring trap! When substituting a negative number into x², wrap it in brackets: (-x)² is positive.',
         tone: 'warning',
+        errorTag: 'negative_squaring',
       };
     }
 
@@ -438,13 +440,15 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
         feedback:
           'Check your discriminant formula! It is Δ = b² - 4ac (subtract 4ac, not add) — and watch negative signs on a or c.',
         tone: 'warning',
+        errorTag: 'discriminant_sign',
       };
     }
 
     return {
       isCorrect: false,
-      feedback: 'Not quite. Open Hint 1 or check your signs step by step.',
+      feedback: 'Close — check each sign and bracket carefully, or open the hint/refresher below.',
       tone: 'error',
+      errorTag: 'other',
     };
   }
 
@@ -455,6 +459,7 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
         isCorrect: false,
         feedback: 'Enter a coordinate pair like (3, -4) or 3, -4.',
         tone: 'warning',
+        errorTag: 'format_parse',
       };
     }
     const target = spec.coordinateValue ?? [0, 0];
@@ -476,6 +481,7 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
         feedback:
           'Almost! You flipped the x-coordinate sign. In y = a(x - h)² + k, find h by setting the bracket (x - h) = 0.',
         tone: 'warning',
+        errorTag: 'flipped_vertex_x',
       };
     }
 
@@ -489,6 +495,7 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
         feedback:
           'Close — check the order (x, y)! The bracket gives the x-coordinate h, and the outside constant gives the y-coordinate k.',
         tone: 'warning',
+        errorTag: 'swapped_coords',
       };
     }
 
@@ -496,6 +503,7 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
       isCorrect: false,
       feedback: 'Not quite right. Double-check the signs of h and k.',
       tone: 'error',
+      errorTag: 'other',
     };
   }
 
@@ -507,6 +515,7 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
       feedback:
         'Could not parse your roots. Examples: "3, -2", "2 ± √5", or "No real solutions".',
       tone: 'warning',
+      errorTag: 'format_parse',
     };
   }
 
@@ -523,6 +532,7 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
       feedback:
         'Look closely at the discriminant (b² - 4ac) or what is inside the square root — is it negative?',
       tone: 'error',
+      errorTag: 'no_real_confusion',
     };
   }
 
@@ -532,6 +542,7 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
       isCorrect: false,
       feedback: 'There actually are real solutions here — recheck b² - 4ac carefully.',
       tone: 'error',
+      errorTag: 'no_real_confusion',
     };
   }
 
@@ -563,6 +574,7 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
       feedback:
         'Almost! You flipped the signs — remember Null Factor Law sets each bracket equal to 0 (e.g. x - 3 = 0 gives x = +3).',
       tone: 'warning',
+      errorTag: 'wrong_sign_roots',
     };
   }
 
@@ -578,6 +590,7 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
         spec.diagnostics?.incompleteSingleRootNotice ??
         'You found one solution, which is half right! Did you forget ± (or the second factor/root)?',
       tone: 'warning',
+      errorTag: 'missing_second_root',
     };
   }
 
@@ -585,5 +598,6 @@ export function checkAnswer(rawInput: string, spec: AnswerSpec): AnswerCheckResu
     isCorrect: false,
     feedback: 'Not quite. Check your factoring, signs, or ± simplification and try again.',
     tone: 'error',
+    errorTag: 'other',
   };
 }

@@ -58,7 +58,11 @@ const PRESETS: CurveMaskPreset[] = [
   },
 ];
 
-export const ThreeMasksLab: React.FC = () => {
+interface ThreeMasksLabProps {
+  onInteract?: () => void;
+}
+
+export const ThreeMasksLab: React.FC<ThreeMasksLabProps> = ({ onInteract }) => {
   const [presetId, setPresetId] = useState<string>('p1');
   const [activeMask, setActiveMask] = useState<'expanded' | 'factorised' | 'turning'>('expanded');
   const [testX, setTestX] = useState<number>(2);
@@ -89,7 +93,10 @@ export const ThreeMasksLab: React.FC = () => {
             type="button"
             className={`choice-btn ${p.id === cur.id ? 'selected' : ''}`}
             style={{ width: 'auto' }}
-            onClick={() => setPresetId(p.id)}
+            onClick={() => {
+              onInteract?.();
+              setPresetId(p.id);
+            }}
           >
             {p.label}
           </button>
@@ -178,7 +185,10 @@ export const ThreeMasksLab: React.FC = () => {
               max={5}
               step={1}
               value={testX}
-              onChange={(e) => setTestX(Number(e.target.value))}
+              onChange={(e) => {
+              onInteract?.();
+              setTestX(Number(e.target.value));
+            }}
             />
             <div style={{ fontSize: '13px', marginTop: '8px', display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
               <span>Expanded: <strong>y = {yExpanded}</strong></span>

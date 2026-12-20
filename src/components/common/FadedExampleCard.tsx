@@ -9,23 +9,43 @@ interface FadedExampleCardProps {
   faded: FadedExample;
   passed: boolean;
   onPass: (id: string) => void;
+  onFadedEvent?: (id: string, event: 'wrong' | 'hint' | 'solution') => void;
 }
 
 export const FadedExampleCard: React.FC<FadedExampleCardProps> = ({
   faded,
   passed,
   onPass,
+  onFadedEvent,
 }) => {
   const [input, setInput] = useState('');
   const [result, setResult] = useState<AnswerCheckResult | null>(null);
+  const [wrongCount, setWrongCount] = useState(0);
+  const [autoHinted, setAutoHinted] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
+
+  const inputMode: 'number' | 'coordinate' | 'roots' =
+    faded.answerSpec.type === 'coordinate'
+      ? 'coordinate'
+      : faded.answerSpec.type === 'number'
+        ? 'number'
+        : 'roots';
 
   const handleCheck = () => {
     const res = checkAnswer(input, faded.answerSpec);
     setResult(res);
     if (res.isCorrect) {
       onPass(faded.id);
+    } else if (input.trim()) {
+      const nextWrong = wrongCount + 1;
+      setWrongCount(nextWrong);
+      onFadedEvent?.(faded.id, 'wrong');
+      if (nextWrong >= 2 && !showHint) {
+        setShowHint(true);
+        setAutoHinted(true);
+        onFadedEvent?.(faded.id, 'hint');
+      }
     }
   };
 
@@ -85,7 +105,11 @@ export const FadedExampleCard: React.FC<FadedExampleCardProps> = ({
           </p>
           <MathInputBar
             value={input}
-            onChange={setInput}
+            inputMode={inputMode}
+            onChange={(val) => {
+              setInput(val);
+              if (result) setResult(null);
+            }}
             onSubmit={handleCheck}
             placeholder={faded.placeholder ?? 'Enter your answer...'}
             showNoSolutionChip={faded.answerSpec.noRealSolutions}
@@ -97,7 +121,10 @@ export const FadedExampleCard: React.FC<FadedExampleCardProps> = ({
         <button
           type="button"
           className="btn-secondary"
-          onClick={() => setShowHint((h) => !h)}
+          onClick={() => {
+            if (!showHint) onFadedEvent?.(faded.id, 'hint');
+            setShowHint((h) => !h);
+          }}
         >
           <Lightbulb size={14} />
           {showHint ? 'Hide Hint' : 'Need a Hint?'}
@@ -105,7 +132,10 @@ export const FadedExampleCard: React.FC<FadedExampleCardProps> = ({
         <button
           type="button"
           className="btn-ghost"
-          onClick={() => setShowSolution((s) => !s)}
+          onClick={() => {
+            if (!showSolution) onFadedEvent?.(faded.id, 'solution');
+            setShowSolution((s) => !s);
+          }}
         >
           {showSolution ? 'Hide Solution' : 'Reveal Full Solution'}
         </button>
@@ -113,7 +143,7 @@ export const FadedExampleCard: React.FC<FadedExampleCardProps> = ({
 
       {showHint && (
         <div className="drawer-box why" style={{ marginTop: '10px' }}>
-          <strong>Hint: </strong>
+          <strong>{autoHinted ? 'Auto-Hint (after 2 tries): ' : 'Hint: '}</strong>
           <RichMathText text={faded.hint} />
         </div>
       )}
@@ -121,6 +151,11 @@ export const FadedExampleCard: React.FC<FadedExampleCardProps> = ({
       {result && (
         <div className={`feedback-box ${result.tone}`}>
           <RichMathText text={result.feedback} />
+          {result.isCorrect && wrongCount > 0 && (
+            <div style={{ marginTop: '4px', fontWeight: 700 }}>
+              Great recovery — sticking with it locked that step in!
+            </div>
+          )}
         </div>
       )}
 

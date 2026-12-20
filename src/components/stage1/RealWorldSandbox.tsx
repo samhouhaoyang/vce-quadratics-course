@@ -4,7 +4,11 @@ import { formatQuadraticExpanded, MATH_COLORS } from '../../math/format';
 import { MathDisplay, MathInline } from '../common/MathText';
 import { SvgParabolaGraph } from '../common/SvgParabolaGraph';
 
-export const RealWorldSandbox: React.FC = () => {
+interface RealWorldSandboxProps {
+  onInteract?: () => void;
+}
+
+export const RealWorldSandbox: React.FC<RealWorldSandboxProps> = ({ onInteract }) => {
   const [startHeight, setStartHeight] = useState<number>(1.5);
   const [upSpeed, setUpSpeed] = useState<number>(10);
   const [gravityHalf, setGravityHalf] = useState<number>(-4.5);
@@ -55,6 +59,7 @@ export const RealWorldSandbox: React.FC = () => {
                 step={0.5}
                 value={startHeight}
                 onChange={(e) => {
+                  onInteract?.();
                   const next = Number(e.target.value);
                   setStartHeight(next);
                   setTimeT((t) => Math.min(t, computeLanding(a, b, next)));
@@ -74,6 +79,7 @@ export const RealWorldSandbox: React.FC = () => {
                 step={1}
                 value={upSpeed}
                 onChange={(e) => {
+                  onInteract?.();
                   const next = Number(e.target.value);
                   setUpSpeed(next);
                   setTimeT((t) => Math.min(t, computeLanding(a, next, c)));
@@ -93,6 +99,7 @@ export const RealWorldSandbox: React.FC = () => {
                 step={0.5}
                 value={gravityHalf}
                 onChange={(e) => {
+                  onInteract?.();
                   const next = Number(e.target.value);
                   setGravityHalf(next);
                   setTimeT((t) => Math.min(t, computeLanding(next, b, c)));

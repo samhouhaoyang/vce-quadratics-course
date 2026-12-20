@@ -139,10 +139,25 @@ export interface GeneratedQuestion {
   };
 }
 
+export type ErrorTag =
+  | 'negative_squaring'
+  | 'discriminant_sign'
+  | 'flipped_vertex_x'
+  | 'swapped_coords'
+  | 'wrong_sign_roots'
+  | 'missing_second_root'
+  | 'no_real_confusion'
+  | 'format_parse'
+  | 'sketch_tp'
+  | 'sketch_yint'
+  | 'sketch_xint'
+  | 'other';
+
 export interface AnswerCheckResult {
   isCorrect: boolean;
   feedback: string;
   tone: 'success' | 'warning' | 'error';
+  errorTag?: ErrorTag;
 }
 
 export interface WarmupCheckItem {
@@ -206,15 +221,23 @@ export interface SkillProgressStats {
   attempts: number;
   correct: number;
   hintsUsed: number;
+  hintBreakdown?: { h1: number; h2: number; h3: number };
+  assistedCorrect?: number;
+  selfCorrected?: number;
 }
 
 export interface MissedQuestionLog {
   id: string;
+  questionId?: string;
   timestamp: string;
   skillLabel: string;
   promptSummary: string;
   studentAnswer: string;
   expectedAnswer: string;
+  errorTag?: ErrorTag;
+  retryCount?: number;
+  eventuallyCorrect?: boolean;
+  source?: string;
 }
 
 export interface CourseProgressState {
@@ -225,6 +248,20 @@ export interface CourseProgressState {
   fadedExamplesPassed: Record<string, boolean>;
   spotMistakesSolved: Record<string, boolean>;
   wordProblemsSolved: Record<string, boolean>;
+  wordProblemPartsSolved?: Record<string, boolean>;
   skillStats: Record<PracticeSkillId, SkillProgressStats>;
   missedLog: MissedQuestionLog[];
+  errorCounts?: Partial<Record<ErrorTag, number>>;
+  warmupStats?: Record<
+    string,
+    { attempts: number; failedAttempts: number; refresherOpened: boolean }
+  >;
+  fadedStats?: Record<
+    string,
+    { attempts: number; failedAttempts: number; hintUsed: boolean; solutionRevealed: boolean }
+  >;
+  spotMistakeStats?: Record<
+    string,
+    { wrongLinePicks: number[]; trapName: string }
+  >;
 }

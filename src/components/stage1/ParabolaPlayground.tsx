@@ -65,11 +65,13 @@ const MATCH_CHALLENGES: MatchChallenge[] = [
 interface ParabolaPlaygroundProps {
   starsMap: Record<string, boolean>;
   onEarnStar: (challengeId: string) => void;
+  onInteract?: () => void;
 }
 
 export const ParabolaPlayground: React.FC<ParabolaPlaygroundProps> = ({
   starsMap,
   onEarnStar,
+  onInteract,
 }) => {
   const [mode, setMode] = useState<'explore' | 'match'>('explore');
   const [formTab, setFormTab] = useState<'tp' | 'expanded'>('tp');
@@ -247,9 +249,26 @@ export const ParabolaPlayground: React.FC<ParabolaPlaygroundProps> = ({
 
               {isMatched && (
                 <div className="feedback-box success">
-                  <CheckCircle2 size={15} style={{ verticalAlign: 'text-bottom', marginRight: '6px' }} />
-                  Perfect match! Your equation{' '}
-                  <MathInline math={formatTurningPointForm(a, h, k)} /> overlaps the target exactly.
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <span>
+                      <CheckCircle2 size={15} style={{ verticalAlign: 'text-bottom', marginRight: '6px' }} />
+                      Perfect match! <MathInline math={formatTurningPointForm(a, h, k)} /> overlaps the target.
+                    </span>
+                    {challengeIdx < MATCH_CHALLENGES.length - 1 && (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={() => {
+                          setChallengeIdx((i) => i + 1);
+                          setA(1);
+                          setH(0);
+                          setK(0);
+                        }}
+                      >
+                        Next Challenge →
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -279,7 +298,10 @@ export const ParabolaPlayground: React.FC<ParabolaPlaygroundProps> = ({
                     max={3}
                     step={0.5}
                     value={a}
-                    onChange={(e) => setA(Number(e.target.value))}
+                    onChange={(e) => {
+                      onInteract?.();
+                      setA(Number(e.target.value));
+                    }}
                   />
                 </div>
 
@@ -294,7 +316,10 @@ export const ParabolaPlayground: React.FC<ParabolaPlaygroundProps> = ({
                     max={4}
                     step={1}
                     value={h}
-                    onChange={(e) => setH(Number(e.target.value))}
+                    onChange={(e) => {
+                      onInteract?.();
+                      setH(Number(e.target.value));
+                    }}
                   />
                 </div>
 
@@ -309,7 +334,10 @@ export const ParabolaPlayground: React.FC<ParabolaPlaygroundProps> = ({
                     max={6}
                     step={1}
                     value={k}
-                    onChange={(e) => setK(Number(e.target.value))}
+                    onChange={(e) => {
+                      onInteract?.();
+                      setK(Number(e.target.value));
+                    }}
                   />
                 </div>
 

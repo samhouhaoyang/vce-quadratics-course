@@ -37,7 +37,11 @@ function sampleDots(
   return pts;
 }
 
-export const DotsToCurveLab: React.FC = () => {
+interface DotsToCurveLabProps {
+  onInteract?: () => void;
+}
+
+export const DotsToCurveLab: React.FC<DotsToCurveLabProps> = ({ onInteract }) => {
   const [mode, setMode] = useState<'compare' | 'linear' | 'quadratic'>('compare');
   const [densityIdx, setDensityIdx] = useState<number>(2);
 
@@ -99,7 +103,10 @@ export const DotsToCurveLab: React.FC = () => {
             max={DENSITY_STOPS.length - 1}
             step={1}
             value={densityIdx}
-            onChange={(e) => setDensityIdx(Number(e.target.value))}
+            onChange={(e) => {
+              onInteract?.();
+              setDensityIdx(Number(e.target.value));
+            }}
           />
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px', color: 'var(--ink-muted)', marginTop: '4px' }}>
             <span>1 dot</span>

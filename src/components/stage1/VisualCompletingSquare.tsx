@@ -2,7 +2,13 @@ import React, { useState } from 'react';
 import { MATH_COLORS } from '../../math/format';
 import { MathDisplay, MathInline } from '../common/MathText';
 
-export const VisualCompletingSquare: React.FC = () => {
+interface VisualCompletingSquareProps {
+  onInteract?: () => void;
+}
+
+export const VisualCompletingSquare: React.FC<VisualCompletingSquareProps> = ({
+  onInteract,
+}) => {
   const [b, setB] = useState<number>(6);
   const [step, setStep] = useState<number>(1);
 
@@ -45,7 +51,10 @@ export const VisualCompletingSquare: React.FC = () => {
                     background: b === val ? 'var(--ink-primary)' : '#fff',
                     color: b === val ? '#fff' : 'var(--ink-primary)',
                   }}
-                  onClick={() => setB(val)}
+                  onClick={() => {
+                    onInteract?.();
+                    setB(val);
+                  }}
                 >
                   x² + {val}x
                 </button>
@@ -67,7 +76,10 @@ export const VisualCompletingSquare: React.FC = () => {
                   type="button"
                   aria-pressed={step === item.s}
                   className={`choice-btn ${step === item.s ? 'selected' : ''}`}
-                  onClick={() => setStep(item.s)}
+                  onClick={() => {
+                    onInteract?.();
+                    setStep(item.s);
+                  }}
                 >
                   {item.label}
                 </button>
@@ -315,6 +327,17 @@ export const VisualCompletingSquare: React.FC = () => {
               : `Two strips of width ${half} leave a ${half} × ${half} gap in the bottom-right corner.`}
           </p>
         </div>
+      </div>
+
+      <div className="drawer-box why" style={{ marginTop: '14px' }}>
+        <strong>Beyond positive even b:</strong>
+        <span style={{ marginLeft: '6px' }}>
+          If <em>b</em> is negative (e.g. <code>x² - 6x</code>), half is <code>-3</code> and{' '}
+          <code>(-3)² = +9</code> is <em>still positive</em>, so we still add &amp; subtract{' '}
+          <code>9</code>. If <em>b</em> is odd (e.g. <code>3</code>), keep exact fractions:{' '}
+          <code>(3/2)² = 9/4</code>. If <em>a ≠ 1</em>, factor <em>a</em> out of the{' '}
+          <code>x²</code> and <code>x</code> terms first!
+        </span>
       </div>
     </div>
   );
