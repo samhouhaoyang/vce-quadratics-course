@@ -47,7 +47,7 @@ const MATCH_CHALLENGES: MatchChallenge[] = [
   {
     id: 'm4',
     title: 'Challenge 4: Narrow & Shifted',
-    hint: 'Make it narrower with a = 2, and place the turning point at (1, -4).',
+    hint: 'Make it steeper (a > 1) with turning point at (1, -4) — check that it passes through (2, -2).',
     a: 2,
     h: 1,
     k: -4,
@@ -55,7 +55,7 @@ const MATCH_CHALLENGES: MatchChallenge[] = [
   {
     id: 'm5',
     title: 'Challenge 5: Wide Upside-Down Arch',
-    hint: 'Try a = -0.5, h = -1, and k = 3.',
+    hint: 'Flip it upside down (a < 0), make it wider than y = -x², with turning point (-1, 3) passing through (1, 1).',
     a: -0.5,
     h: -1,
     k: 3,
@@ -376,7 +376,10 @@ export const ParabolaPlayground: React.FC<ParabolaPlaygroundProps> = ({
                     max={3}
                     step={0.5}
                     value={expA}
-                    onChange={(e) => setExpA(Number(e.target.value))}
+                    onChange={(e) => {
+                      onInteract?.();
+                      setExpA(Number(e.target.value));
+                    }}
                   />
                 </div>
 
@@ -391,7 +394,10 @@ export const ParabolaPlayground: React.FC<ParabolaPlaygroundProps> = ({
                     max={6}
                     step={1}
                     value={expB}
-                    onChange={(e) => setExpB(Number(e.target.value))}
+                    onChange={(e) => {
+                      onInteract?.();
+                      setExpB(Number(e.target.value));
+                    }}
                   />
                 </div>
 
@@ -406,7 +412,10 @@ export const ParabolaPlayground: React.FC<ParabolaPlaygroundProps> = ({
                     max={6}
                     step={1}
                     value={expC}
-                    onChange={(e) => setExpC(Number(e.target.value))}
+                    onChange={(e) => {
+                      onInteract?.();
+                      setExpC(Number(e.target.value));
+                    }}
                   />
                 </div>
               </>

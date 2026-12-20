@@ -1,13 +1,34 @@
-import React, { useState } from 'react';
-import { BookOpen, Check, Link2 } from 'lucide-react';
-import { GlossaryDrawer } from './components/common/GlossaryDrawer';
+import React, { lazy, Suspense, useMemo, useState } from 'react';
+import { BookOpen, Check, Link2, X } from 'lucide-react';
 import { Stage0Warmup } from './components/stage0/Stage0Warmup';
-import { Stage1Intuition } from './components/stage1/Stage1Intuition';
-import { Stage2Understanding } from './components/stage2/Stage2Understanding';
-import { Stage3Practice } from './components/stage3/Stage3Practice';
-import { useCourseProgress } from './hooks/useCourseProgress';
+import {
+  buildTextReportFromProgress,
+  decodeReportSnapshot,
+  downloadHtmlReportFromProgress,
+  useCourseProgress,
+} from './hooks/useCourseProgress';
 import { parseHashRoute, useHashRoute } from './hooks/useHashRoute';
 import { StageId } from './types/course';
+
+const GlossaryDrawer = lazy(() =>
+  import('./components/common/GlossaryDrawer').then((m) => ({ default: m.GlossaryDrawer }))
+);
+const Stage1Intuition = lazy(() =>
+  import('./components/stage1/Stage1Intuition').then((m) => ({ default: m.Stage1Intuition }))
+);
+const Stage2Understanding = lazy(() =>
+  import('./components/stage2/Stage2Understanding').then((m) => ({
+    default: m.Stage2Understanding,
+  }))
+);
+const Stage3Practice = lazy(() =>
+  import('./components/stage3/Stage3Practice').then((m) => ({ default: m.Stage3Practice }))
+);
+const ProgressReportModal = lazy(() =>
+  import('./components/stage3/ProgressReportModal').then((m) => ({
+    default: m.ProgressReportModal,
+  }))
+);
 
 const STAGES: { id: StageId; num: string; label: string }[] = [
   { id: 'stage0', num: '0', label: 'Warm-Up' },
@@ -16,6 +37,12 @@ const STAGES: { id: StageId; num: string; label: string }[] = [
   { id: 'stage3', num: '3', label: 'Practice & Report' },
 ];
 
+const LOADING_FALLBACK = (
+  <div className="card" style={{ textAlign: 'center', padding: '28px', color: 'var(--ink-secondary)' }}>
+    Loading interactive module…
+  </div>
+);
+
 export const App: React.FC = () => {
   const { route, setRoute } = useHashRoute();
   const [glossaryOpen, setGlossaryOpen] = useState(false);
@@ -23,6 +50,11 @@ export const App: React.FC = () => {
 
   const {
     progress,
+    storageError,
+    dismissStorageError,
+    setStudentName,
+    exportProgressJson,
+    importProgressJson,
     markWarmupDone,
     recordWarmupAttempt,
     markStage1LabVisited,
@@ -42,6 +74,11 @@ export const App: React.FC = () => {
   } = useCourseProgress();
 
   const stage = route.stage;
+
+  const sharedReport = useMemo(
+    () => (route.reportPayload ? decodeReportSnapshot(route.reportPayload) : null),
+    [route.reportPayload]
+  );
 
   const scrollTopRespectingMotion = () => {
     const prefersReduced =
@@ -123,6 +160,30 @@ export const App: React.FC = () => {
       </header>
 
       <main className="main-container">
+        {storageError && (
+          <div
+            className="feedback-box warning"
+            style={{
+              marginTop: 0,
+              marginBottom: '16px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+            }}
+          >
+            <span>{storageError}</span>
+            <button
+              type="button"
+              className="btn-ghost"
+              aria-label="Dismiss storage warning"
+              onClick={dismissStorageError}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
         {stage === 'stage0' && (
           <Stage0Warmup
             completedMap={progress.warmupCompleted}
@@ -133,50 +194,78 @@ export const App: React.FC = () => {
         )}
 
         {stage === 'stage1' && (
-          <Stage1Intuition
-            activeLabId={route.subtab}
-            onSelectLab={(labId) => setRoute({ stage: 'stage1', subtab: labId })}
-            labsVisited={progress.stage1LabsVisited}
-            starsMap={progress.matchChallengeStars}
-            onVisitLab={markStage1LabVisited}
-            onEarnStar={markMatchStar}
-            onGoToStage2={() => goStage('stage2', 'm1-functions-features')}
-          />
+          <Suspense fallback={LOADING_FALLBACK}>
+            <Stage1Intuition
+              activeLabId={route.subtab}
+              onSelectLab={(labId) => setRoute({ stage: 'stage1', subtab: labId })}
+              labsVisited={progress.stage1LabsVisited}
+              starsMap={progress.matchChallengeStars}
+              onVisitLab={markStage1LabVisited}
+              onEarnStar={markMatchStar}
+              onGoToStage2={() => goStage('stage2', 'm1-functions-features')}
+            />
+          </Suspense>
         )}
 
         {stage === 'stage2' && (
-          <Stage2Understanding
-            activeModuleId={route.subtab}
-            onSelectModule={(modId) => setRoute({ stage: 'stage2', subtab: modId })}
-            modulesViewed={progress.stage2ModulesViewed}
-            fadedPassed={progress.fadedExamplesPassed}
-            onViewModule={markStage2ModuleViewed}
-            onPassFaded={markFadedExamplePassed}
-            onFadedEvent={recordFadedEvent}
-            onGoToStage3={() => goStage('stage3', 'procedural')}
-          />
+          <Suspense fallback={LOADING_FALLBACK}>
+            <Stage2Understanding
+              activeModuleId={route.subtab}
+              onSelectModule={(modId) => setRoute({ stage: 'stage2', subtab: modId })}
+              modulesViewed={progress.stage2ModulesViewed}
+              fadedPassed={progress.fadedExamplesPassed}
+              onViewModule={markStage2ModuleViewed}
+              onPassFaded={markFadedExamplePassed}
+              onFadedEvent={recordFadedEvent}
+              onGoToStage3={() => goStage('stage3', 'procedural')}
+            />
+          </Suspense>
         )}
 
         {stage === 'stage3' && (
-          <Stage3Practice
-            activeMode={route.subtab}
-            onSelectMode={(mode) => setRoute({ stage: 'stage3', subtab: mode })}
-            progress={progress}
-            onRecordAttempt={recordPracticeAttempt}
-            onRecordHint={recordHintUsed}
-            onMarkSpotMistake={markSpotMistakeSolved}
-            onRecordSpotWrong={recordSpotWrongPick}
-            onMarkWordProblem={markWordProblemSolved}
-            onMarkWordPart={markWordPartSolved}
-            onNavigateHash={goHash}
-            buildTextReport={buildTextReport}
-            onDownloadHtml={downloadHtmlReport}
-            onResetProgress={resetProgress}
-          />
+          <Suspense fallback={LOADING_FALLBACK}>
+            <Stage3Practice
+              activeMode={route.subtab}
+              onSelectMode={(mode) => setRoute({ stage: 'stage3', subtab: mode })}
+              progress={progress}
+              onChangeStudentName={setStudentName}
+              onExportJson={exportProgressJson}
+              onImportJson={importProgressJson}
+              onRecordAttempt={recordPracticeAttempt}
+              onRecordHint={recordHintUsed}
+              onMarkSpotMistake={markSpotMistakeSolved}
+              onRecordSpotWrong={recordSpotWrongPick}
+              onMarkWordProblem={markWordProblemSolved}
+              onMarkWordPart={markWordPartSolved}
+              onNavigateHash={goHash}
+              buildTextReport={buildTextReport}
+              onDownloadHtml={downloadHtmlReport}
+              onResetProgress={resetProgress}
+            />
+          </Suspense>
         )}
       </main>
 
-      <GlossaryDrawer open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
+      {glossaryOpen && (
+        <Suspense fallback={null}>
+          <GlossaryDrawer open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
+        </Suspense>
+      )}
+
+      {sharedReport && (
+        <Suspense fallback={null}>
+          <ProgressReportModal
+            open
+            readOnly
+            progress={sharedReport}
+            onClose={() => setRoute({ stage: 'stage0' })}
+            onNavigateHash={goHash}
+            buildTextReport={(name) => buildTextReportFromProgress(sharedReport, name)}
+            onDownloadHtml={(name) => downloadHtmlReportFromProgress(sharedReport, name)}
+            onResetProgress={() => {}}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

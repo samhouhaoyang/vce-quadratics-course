@@ -22,9 +22,16 @@ import {
 } from '../format';
 import {
   buildActionPlan,
+  decodeReportSnapshot,
+  encodeReportSnapshot,
   sanitizeProgress,
 } from '../../hooks/useCourseProgress';
 import { formatHashRoute, parseHashRoute } from '../../hooks/useHashRoute';
+import { COURSE_TOTALS } from '../../data/courseTotals';
+import { SPOT_MISTAKE_ITEMS } from '../../data/spotMistakeData';
+import { STAGE2_MODULES } from '../../data/stage2Data';
+import { WARMUP_CHECKS } from '../../data/warmupData';
+import { WORD_PROBLEMS } from '../../data/wordProblemsData';
 import {
   generateCompletingSquareQuestion,
   generateDiscriminantFormulaQuestion,
@@ -394,22 +401,33 @@ describe('procedural generators maintain invariants over 200 runs each', () => {
 
   it('completing the square questions yield exact turning points and pass checkAnswer', () => {
     const rng = makeSeededRng(303);
+    let sawNonMonic2 = false;
+    let sawOddB = false;
     for (let i = 0; i < 200; i++) {
       const q = generateCompletingSquareQuestion(rng);
       assertCleanQuestionText(q);
       expect(checkAnswer(q.answerSpec.canonical, q.answerSpec).isCorrect).toBe(true);
       const { a, b, c } = q.graph!;
       const tp = turningPoint(a, b, c);
-      expect(q.answerSpec.coordinateValue).toEqual([tp.h, tp.k]);
+      expect(q.answerSpec.coordinateValue![0]).toBeCloseTo(tp.h, 8);
+      expect(q.answerSpec.coordinateValue![1]).toBeCloseTo(tp.k, 8);
+      if (Math.abs(a) === 2) sawNonMonic2 = true;
+      if (Math.abs(b) % 2 === 1) sawOddB = true;
     }
+    expect(sawNonMonic2).toBe(true);
+    expect(sawOddB).toBe(true);
   });
 
-  it('discriminant & quadratic formula questions pass checkAnswer and match exact roots', () => {
+  it('discriminant & quadratic formula questions pass checkAnswer and generate wide variety', () => {
     const rng = makeSeededRng(404);
+    const uniqueEquations = new Set<string>();
     for (let i = 0; i < 200; i++) {
       const q = generateDiscriminantFormulaQuestion(rng);
       assertCleanQuestionText(q);
       expect(checkAnswer(q.answerSpec.canonical, q.answerSpec).isCorrect).toBe(true);
+      if (q.skillId === 'discriminantFormula' && q.answerSpec.type === 'roots') {
+        uniqueEquations.add(q.promptMath);
+      }
       const { a, b, c } = q.graph!;
       if (q.answerSpec.type === 'roots') {
         for (const r of q.answerSpec.rootsValues ?? []) {
@@ -417,15 +435,18 @@ describe('procedural generators maintain invariants over 200 runs each', () => {
         }
       }
     }
+    expect(uniqueEquations.size).toBeGreaterThan(12);
   });
 
-  it('sketching questions stay on integer grid bounds and match algebraic truth', () => {
+  it('sketching questions stay on integer grid bounds, include a = ±2, and match algebraic truth', () => {
     const rng = makeSeededRng(505);
+    let sawStretched = false;
     for (let i = 0; i < 200; i++) {
       const q = generateSketchingQuestion(rng);
       assertCleanQuestionText(q);
       expect(checkAnswer(q.answerSpec.canonical, q.answerSpec).isCorrect).toBe(true);
       const t = q.sketchTruth!;
+      if (Math.abs(t.a) === 2) sawStretched = true;
       expect(Math.abs(t.h)).toBeLessThanOrEqual(6);
       expect(Math.abs(t.k)).toBeLessThanOrEqual(9);
       expect(Math.abs(t.yIntercept)).toBeLessThanOrEqual(9);
@@ -437,5 +458,56 @@ describe('procedural generators maintain invariants over 200 runs each', () => {
         expect(evalQuadratic(t.a, t.b, t.c, xi)).toBe(0);
       }
     }
+    expect(sawStretched).toBe(true);
+  });
+});
+
+describe('Wave 3 course totals & shareable snapshots', () => {
+  it('keeps COURSE_TOTALS aligned with actual curriculum data', () => {
+    expect(COURSE_TOTALS.warmupChecks).toBe(WARMUP_CHECKS.length);
+    expect(COURSE_TOTALS.stage2Modules).toBe(STAGE2_MODULES.length);
+    expect(COURSE_TOTALS.fadedExamples).toBe(STAGE2_MODULES.length);
+    expect(COURSE_TOTALS.spotMistakes).toBe(SPOT_MISTAKE_ITEMS.length);
+    expect(COURSE_TOTALS.wordProblems).toBe(WORD_PROBLEMS.length);
+  });
+
+  it('round-trips UTF-8 shareable report snapshots and rejects corrupt payloads', () => {
+    const sample = sanitizeProgress({
+      studentName: 'Alex 林 (Year 9)',
+      warmupCompleted: { 'w1-neg-square': true },
+      errorCounts: { negative_squaring: 2 },
+      missedLog: [
+        {
+          id: 'm-1',
+          timestamp: '20/12/2026',
+          skillLabel: 'Factorising & NFL',
+          promptSummary: 'x² - 4 = 0',
+          studentAnswer: '2',
+          expectedAnswer: '-2, 2',
+          errorTag: 'missing_second_root',
+        },
+      ],
+    });
+    const encoded = encodeReportSnapshot(sample);
+    const decoded = decodeReportSnapshot(encoded);
+    expect(decoded).not.toBeNull();
+    expect(decoded?.studentName).toBe('Alex 林 (Year 9)');
+    expect(decoded?.warmupCompleted['w1-neg-square']).toBe(true);
+    expect(decoded?.missedLog[0].expectedAnswer).toBe('-2, 2');
+    expect(decodeReportSnapshot('not-valid-base64!!!')).toBeNull();
+    expect(decodeReportSnapshot(btoa('{}'))).toBeNull();
+  });
+
+  it('parses #report= and #stage2/m6 routes', () => {
+    expect(parseHashRoute('#stage2/m6')).toEqual({
+      stage: 'stage2',
+      subtab: 'm6-vce-extension',
+    });
+    expect(formatHashRoute({ stage: 'stage2', subtab: 'm6-vce-extension' })).toBe('#stage2/m6');
+    expect(parseHashRoute('#report=abc_123')).toEqual({
+      stage: 'stage3',
+      subtab: 'procedural',
+      reportPayload: 'abc_123',
+    });
   });
 });

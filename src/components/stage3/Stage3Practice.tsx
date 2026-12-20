@@ -34,6 +34,9 @@ interface Stage3PracticeProps {
   onMarkWordProblem: (id: string) => void;
   onMarkWordPart?: (partId: string) => void;
   onNavigateHash?: (hash: string) => void;
+  onChangeStudentName?: (name: string) => void;
+  onExportJson?: () => string;
+  onImportJson?: (raw: string) => { ok: boolean; error?: string };
   buildTextReport: (studentName: string) => string;
   onDownloadHtml: (studentName: string) => void;
   onResetProgress: () => void;
@@ -50,6 +53,9 @@ export const Stage3Practice: React.FC<Stage3PracticeProps> = ({
   onMarkWordProblem,
   onMarkWordPart,
   onNavigateHash,
+  onChangeStudentName,
+  onExportJson,
+  onImportJson,
   buildTextReport,
   onDownloadHtml,
   onResetProgress,
@@ -219,6 +225,9 @@ export const Stage3Practice: React.FC<Stage3PracticeProps> = ({
         open={reportOpen}
         onClose={() => setReportOpen(false)}
         progress={progress}
+        onChangeStudentName={onChangeStudentName}
+        onExportJson={onExportJson}
+        onImportJson={onImportJson}
         onNavigateHash={onNavigateHash}
         buildTextReport={buildTextReport}
         onDownloadHtml={onDownloadHtml}

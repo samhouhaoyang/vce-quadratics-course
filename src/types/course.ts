@@ -27,6 +27,9 @@ export interface GraphSpec {
   caption?: string;
   /** Optional linear comparison line y = mx + q */
   linearOverlay?: { m: number; q: number; label?: string };
+  xAxisLabel?: string;
+  yAxisLabel?: string;
+  domainClip?: [number, number];
 }
 
 export interface WorkedStep {
@@ -241,6 +244,8 @@ export interface MissedQuestionLog {
 }
 
 export interface CourseProgressState {
+  schemaVersion?: number;
+  studentName?: string;
   warmupCompleted: Record<string, boolean>;
   stage1LabsVisited: Record<string, boolean>;
   matchChallengeStars: Record<string, boolean>;

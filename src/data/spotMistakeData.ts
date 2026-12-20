@@ -196,4 +196,74 @@ export const SPOT_MISTAKE_ITEMS: SpotMistakeItem[] = [
     ],
     finalAnswerMath: '\\Delta = 49',
   },
+  {
+    id: 'sm9',
+    title: 'Spot the Mistake #9: Squaring a Bracket ("Freshman\'s Dream")',
+    topic: 'Expanding Brackets',
+    problemMath: '\\text{Expand } (x - 3)^2',
+    lines: [
+      { lineNumber: 1, math: '(x - 3)^2 = x^2 - 3^2' },
+      { lineNumber: 2, math: '= x^2 - 9' },
+    ],
+    buggyLineNumber: 1,
+    trapName: 'Missing Middle Term (-2ab)',
+    whyWrong:
+      'In Line 1, the square was distributed directly onto $x$ and $3$, skipping the middle cross-terms! Squaring a bracket means multiplying $(x - 3)(x - 3)$ using FOIL.',
+    correctedSteps: [
+      {
+        id: 'sm9-c1',
+        title: 'Write out both brackets and expand all 4 pairs',
+        math: '(x - 3)(x - 3) = x^2 - 3x - 3x + 9 = x^2 - 6x + 9',
+        explanation: 'Both outer and inner terms give $-3x$, combining to $-6x$, and $(-3)(-3) = +9$.',
+      },
+    ],
+    finalAnswerMath: 'x^2 - 6x + 9',
+  },
+  {
+    id: 'sm10',
+    title: 'Spot the Mistake #10: Distributing a in Non-Monic Completing the Square',
+    topic: 'Completing the Square',
+    problemMath: '\\text{Write } y = 2x^2 - 8x + 1 \\text{ in turning point form}',
+    lines: [
+      { lineNumber: 1, math: 'y = 2(x^2 - 4x) + 1' },
+      { lineNumber: 2, math: 'y = 2(x^2 - 4x + 4 - 4) + 1' },
+      { lineNumber: 3, math: 'y = 2(x - 2)^2 - 4 + 1 = 2(x - 2)^2 - 3' },
+    ],
+    buggyLineNumber: 3,
+    trapName: 'Forgetting to Multiply -4 by a = 2',
+    whyWrong:
+      'In Line 3, the $-4$ was pulled outside the bracket without multiplying by the leading $2$! Everything inside the brackets is multiplied by $2$, so $2 \\times (-4) = -8$.',
+    correctedSteps: [
+      {
+        id: 'sm10-c1',
+        title: 'Distribute 2 across the subtracted constant',
+        math: 'y = 2\\big((x - 2)^2 - 4\\big) + 1 = 2(x - 2)^2 - 8 + 1 = 2(x - 2)^2 - 7',
+        explanation: 'Quick check at $x = 0$: $2(-2)^2 - 7 = 8 - 7 = 1$, matching $c = 1$!',
+      },
+    ],
+    finalAnswerMath: 'y = 2(x - 2)^2 - 7',
+  },
+  {
+    id: 'sm11',
+    title: 'Spot the Mistake #11: Confusing +k With the y-Intercept',
+    topic: 'Turning Point Form',
+    problemMath: '\\text{Find the } y\\text{-intercept of } y = (x - 2)^2 + 3',
+    lines: [
+      { lineNumber: 1, math: '\\text{Read the constant at the end: } +3' },
+      { lineNumber: 2, math: 'y\\text{-intercept } = (0, 3)' },
+    ],
+    buggyLineNumber: 2,
+    trapName: 'Mistaking k for the y-Intercept',
+    whyWrong:
+      'The $+k$ value is the turning point\'s $y$-coordinate, NOT the $y$-intercept (unless $h = 0$). To find the $y$-intercept you must ALWAYS substitute $x = 0$.',
+    correctedSteps: [
+      {
+        id: 'sm11-c1',
+        title: 'Substitute x = 0 carefully',
+        math: 'y = (0 - 2)^2 + 3 = (-2)^2 + 3 = 4 + 3 = 7',
+        explanation: 'So the true $y$-intercept is $(0, 7)$, while $(2, 3)$ is the turning point.',
+      },
+    ],
+    finalAnswerMath: 'y\\text{-intercept } (0, 7)',
+  },
 ];

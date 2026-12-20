@@ -176,12 +176,21 @@ export const WordProblemsPanel: React.FC<WordProblemsPanelProps> = ({
                 {solutionsOpen[part.id] && (
                   <div className="drawer-box micro" style={{ marginTop: '8px' }}>
                     {part.steps.map((st) => (
-                      <div key={st.id}>
+                      <div key={st.id} style={{ marginBottom: '6px' }}>
                         <strong>{st.title}</strong>
                         <MathDisplay math={st.math} />
                         <div>
                           <RichMathText text={st.explanation} />
                         </div>
+                        {st.microSteps && st.microSteps.length > 0 && (
+                          <ol className="micro-list">
+                            {st.microSteps.map((ms, mIdx) => (
+                              <li key={mIdx}>
+                                <RichMathText text={ms} />
+                              </li>
+                            ))}
+                          </ol>
+                        )}
                       </div>
                     ))}
                     <div style={{ marginTop: '6px', fontWeight: 700 }}>
@@ -203,6 +212,9 @@ export const WordProblemsPanel: React.FC<WordProblemsPanelProps> = ({
             xMax={problem.graph.xMax}
             yMin={problem.graph.yMin}
             yMax={problem.graph.yMax}
+            xAxisLabel={problem.graph.xAxisLabel}
+            yAxisLabel={problem.graph.yAxisLabel}
+            domainClip={problem.graph.domainClip}
             highlightVertex={revealGraphAnswers && problem.graph.highlightVertex}
             highlightYIntercept={revealGraphAnswers && problem.graph.highlightYIntercept}
             highlightXIntercepts={revealGraphAnswers && problem.graph.highlightXIntercepts}

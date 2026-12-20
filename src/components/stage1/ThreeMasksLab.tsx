@@ -16,8 +16,8 @@ interface CurveMaskPreset {
   a: number;
   b: number;
   c: number;
-  r1: number;
-  r2: number;
+  r1: number | null;
+  r2: number | null;
   h: number;
   k: number;
 }
@@ -56,6 +56,17 @@ const PRESETS: CurveMaskPreset[] = [
     h: 2,
     k: 1,
   },
+  {
+    id: 'p4',
+    label: 'Parabola 4: No Real Roots (Δ < 0)',
+    a: 1,
+    b: -2,
+    c: 3,
+    r1: null,
+    r2: null,
+    h: 1,
+    k: 2,
+  },
 ];
 
 interface ThreeMasksLabProps {
@@ -70,9 +81,13 @@ export const ThreeMasksLab: React.FC<ThreeMasksLabProps> = ({ onInteract }) => {
   const cur = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
 
   // Evaluate each form separately to show numerical identity
+  const hasRealRoots = cur.r1 !== null && cur.r2 !== null;
   const yExpanded = cur.a * testX * testX + cur.b * testX + cur.c;
-  const yFactorised = cur.a * (testX - cur.r1) * (testX - cur.r2);
+  const yFactorised = hasRealRoots
+    ? cur.a * (testX - cur.r1!) * (testX - cur.r2!)
+    : null;
   const yTurning = cur.a * (testX - cur.h) * (testX - cur.h) + cur.k;
+  const isOffGrid = yExpanded > 8 || yExpanded < -6;
 
   return (
     <div className="card">
@@ -134,21 +149,51 @@ export const ThreeMasksLab: React.FC<ThreeMasksLabProps> = ({ onInteract }) => {
             style={{
               textAlign: 'left',
               borderWidth: activeMask === 'factorised' ? '2px' : '1px',
-              borderColor: activeMask === 'factorised' ? MATH_COLORS.x : 'var(--border-subtle)',
-              background: activeMask === 'factorised' ? '#F0FDFA' : 'var(--bg-subtle)',
+              borderColor:
+                activeMask === 'factorised'
+                  ? hasRealRoots
+                    ? MATH_COLORS.x
+                    : 'var(--warning-border)'
+                  : 'var(--border-subtle)',
+              background:
+                activeMask === 'factorised'
+                  ? hasRealRoots
+                    ? '#F0FDFA'
+                    : 'var(--warning-bg)'
+                  : 'var(--bg-subtle)',
             }}
             onClick={() => setActiveMask('factorised')}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ color: MATH_COLORS.x }}>Mask 2: Factorised Form</strong>
-              <span className="badge badge-blue">Reveals x-intercepts</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <strong style={{ color: hasRealRoots ? MATH_COLORS.x : 'var(--warning-ink)' }}>
+                Mask 2: Factorised Form
+              </strong>
+              <span className={`badge ${hasRealRoots ? 'badge-blue' : 'badge-amber'}`}>
+                {hasRealRoots ? 'Reveals x-intercepts' : 'No real x-intercepts (Δ < 0)'}
+              </span>
             </div>
-            <MathDisplay math={formatFactorisedForm(cur.a, cur.r1, cur.r2, { colorCoded: true })} />
-            <div style={{ fontSize: '13px', color: 'var(--ink-secondary)' }}>
-              Apply the Null Factor Law (<MathInline math="y = 0" />): reads off the{' '}
-              <MathInline math="x" />-intercepts <strong>({cur.r1}, 0)</strong> and{' '}
-              <strong>({cur.r2}, 0)</strong> instantly!
-            </div>
+            {hasRealRoots ? (
+              <>
+                <MathDisplay
+                  math={formatFactorisedForm(cur.a, cur.r1!, cur.r2!, { colorCoded: true })}
+                />
+                <div style={{ fontSize: '13px', color: 'var(--ink-secondary)' }}>
+                  Apply the Null Factor Law (<MathInline math="y = 0" />): reads off the{' '}
+                  <MathInline math="x" />-intercepts <strong>({cur.r1}, 0)</strong> and{' '}
+                  <strong>({cur.r2}, 0)</strong> instantly!
+                </div>
+              </>
+            ) : (
+              <>
+                <MathDisplay
+                  math={`\\text{Cannot factorise over } \\mathbb{R} \\;(\\Delta = ${cur.b * cur.b - 4 * cur.a * cur.c} < 0)`}
+                />
+                <div style={{ fontSize: '13px', color: 'var(--ink-secondary)' }}>
+                  Because this parabola floats completely above the <MathInline math="x" />-axis, it
+                  never crosses <MathInline math="y = 0" /> and has <strong>no real factorised form</strong> — use Mask 1 or Mask 3 instead!
+                </div>
+              </>
+            )}
           </button>
 
           <button
@@ -190,10 +235,18 @@ export const ThreeMasksLab: React.FC<ThreeMasksLabProps> = ({ onInteract }) => {
               setTestX(Number(e.target.value));
             }}
             />
-            <div style={{ fontSize: '13px', marginTop: '8px', display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+            <div style={{ fontSize: '13px', marginTop: '8px', display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
               <span>Expanded: <strong>y = {yExpanded}</strong></span>
-              <span>Factorised: <strong>y = {yFactorised}</strong></span>
+              <span>
+                Factorised:{' '}
+                <strong>{hasRealRoots ? `y = ${yFactorised}` : 'N/A (Δ < 0)'}</strong>
+              </span>
               <span>Turning Point: <strong>y = {yTurning}</strong></span>
+              {isOffGrid && (
+                <span className="badge badge-amber" style={{ fontSize: '11px' }}>
+                  (off grid)
+                </span>
+              )}
             </div>
           </div>
         </div>

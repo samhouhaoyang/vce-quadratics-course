@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Pause, Play } from 'lucide-react';
 import { evalQuadratic } from '../../math/algebra';
 import { GraphMarker } from '../../types/course';
 import { MathInline } from '../common/MathText';
@@ -44,6 +45,33 @@ interface DotsToCurveLabProps {
 export const DotsToCurveLab: React.FC<DotsToCurveLabProps> = ({ onInteract }) => {
   const [mode, setMode] = useState<'compare' | 'linear' | 'quadratic'>('compare');
   const [densityIdx, setDensityIdx] = useState<number>(2);
+  const [playing, setPlaying] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setInterval(() => {
+      setDensityIdx((prev) => {
+        if (prev >= DENSITY_STOPS.length - 1) {
+          setPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, 850);
+    return () => window.clearInterval(timer);
+  }, [playing]);
+
+  const togglePlay = () => {
+    onInteract?.();
+    if (playing) {
+      setPlaying(false);
+      return;
+    }
+    if (densityIdx >= DENSITY_STOPS.length - 1) {
+      setDensityIdx(0);
+    }
+    setPlaying(true);
+  };
 
   const count = DENSITY_STOPS[densityIdx];
   const isContinuous = !Number.isFinite(count);
@@ -93,9 +121,20 @@ export const DotsToCurveLab: React.FC<DotsToCurveLabProps> = ({ onInteract }) =>
         </div>
 
         <div className="card-subtle" style={{ marginBottom: '16px' }}>
-          <div className="slider-label-row" style={{ marginBottom: '8px' }}>
+          <div className="slider-label-row" style={{ marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
             <span>Number of Points Plotted (for x between -3 and 3)</span>
-            <span className="slider-value-pill">{label}</span>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+              <button
+                type="button"
+                className={playing ? 'btn-secondary' : 'btn-primary'}
+                style={{ padding: '5px 12px', fontSize: '12.5px' }}
+                onClick={togglePlay}
+              >
+                {playing ? <Pause size={13} /> : <Play size={13} />}
+                {playing ? 'Pause' : 'Play Animation'}
+              </button>
+              <span className="slider-value-pill">{label}</span>
+            </div>
           </div>
           <input
             type="range"
@@ -105,6 +144,7 @@ export const DotsToCurveLab: React.FC<DotsToCurveLabProps> = ({ onInteract }) =>
             value={densityIdx}
             onChange={(e) => {
               onInteract?.();
+              setPlaying(false);
               setDensityIdx(Number(e.target.value));
             }}
           />

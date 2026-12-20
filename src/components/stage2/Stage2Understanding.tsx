@@ -280,7 +280,7 @@ export const Stage2Understanding: React.FC<Stage2UnderstandingProps> = ({
         ) : (
           <>
             <div>
-              <strong>All 5 Stage 2 Modules Covered!</strong>
+              <strong>All {STAGE2_MODULES.length} Stage 2 Modules Covered!</strong>
               <div style={{ fontSize: '13.5px', color: 'var(--ink-secondary)' }}>
                 Head to Stage 3 for infinite procedural practice, Spot the Mistake, interactive
                 sketching, and your shareable tutor report.

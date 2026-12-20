@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { COURSE_TOTALS } from '../data/courseTotals';
 import { latexToPlainMath } from '../math/format';
 import { CourseProgressState, ErrorTag, PracticeSkillId } from '../types/course';
 
@@ -54,6 +55,8 @@ const SKILL_REVIEW_HASH: Record<PracticeSkillId, string> = {
 };
 
 const DEFAULT_PROGRESS: CourseProgressState = {
+  schemaVersion: 1,
+  studentName: '',
   warmupCompleted: {},
   stage1LabsVisited: {},
   matchChallengeStars: {},
@@ -129,6 +132,9 @@ export function sanitizeProgress(raw: unknown): CourseProgressState {
   }
 
   return {
+    schemaVersion: 1,
+    studentName:
+      typeof raw.studentName === 'string' ? raw.studentName.slice(0, 60) : '',
     warmupCompleted: asBoolMap(raw.warmupCompleted),
     stage1LabsVisited: asBoolMap(raw.stage1LabsVisited),
     matchChallengeStars: asBoolMap(raw.matchChallengeStars),
@@ -182,10 +188,10 @@ export interface ActionPlanItem {
 export function buildActionPlan(progress: CourseProgressState): ActionPlanItem[] {
   const items: ActionPlanItem[] = [];
   const warmupDone = Object.values(progress.warmupCompleted).filter(Boolean).length;
-  if (warmupDone < 12) {
+  if (warmupDone < COURSE_TOTALS.warmupChecks) {
     items.push({
       title: 'Finish Stage 0 Foundations Warm-Up',
-      reason: `${warmupDone}/12 checks cleared — closing bracket, fraction, and sign gaps prevents errors later.`,
+      reason: `${warmupDone}/${COURSE_TOTALS.warmupChecks} checks cleared — closing bracket, fraction, and sign gaps prevents errors later.`,
       hash: '#stage0',
     });
   }
@@ -233,16 +239,278 @@ export function buildActionPlan(progress: CourseProgressState): ActionPlanItem[]
 
   if (items.length < 3) {
     const spotDone = Object.values(progress.spotMistakesSolved).filter(Boolean).length;
-    if (spotDone < 8) {
+    if (spotDone < COURSE_TOTALS.spotMistakes) {
       items.push({
         title: 'Catch more traps in Spot the Mistake',
-        reason: `${spotDone}/8 buggy solutions caught so far.`,
+        reason: `${spotDone}/${COURSE_TOTALS.spotMistakes} buggy solutions caught so far.`,
         hash: '#stage3/spot',
       });
     }
   }
 
   return items.slice(0, 3);
+}
+
+const RECOGNISED_PROGRESS_KEYS = [
+  'warmupCompleted',
+  'stage1LabsVisited',
+  'matchChallengeStars',
+  'stage2ModulesViewed',
+  'fadedExamplesPassed',
+  'spotMistakesSolved',
+  'wordProblemsSolved',
+  'skillStats',
+  'missedLog',
+  'errorCounts',
+];
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(b64u: string): Uint8Array {
+  const b64 = b64u.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+  const bin = atob(padded);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+export function encodeReportSnapshot(progress: CourseProgressState): string {
+  const compact: CourseProgressState = {
+    schemaVersion: 1,
+    studentName: (progress.studentName ?? '').slice(0, 60),
+    warmupCompleted: progress.warmupCompleted,
+    stage1LabsVisited: progress.stage1LabsVisited,
+    matchChallengeStars: progress.matchChallengeStars,
+    stage2ModulesViewed: progress.stage2ModulesViewed,
+    fadedExamplesPassed: progress.fadedExamplesPassed,
+    spotMistakesSolved: progress.spotMistakesSolved,
+    wordProblemsSolved: progress.wordProblemsSolved,
+    wordProblemPartsSolved: progress.wordProblemPartsSolved,
+    skillStats: progress.skillStats,
+    errorCounts: progress.errorCounts,
+    missedLog: progress.missedLog.slice(0, 10),
+  };
+  const json = JSON.stringify(compact);
+  const bytes = new TextEncoder().encode(json);
+  return bytesToBase64Url(bytes);
+}
+
+export function decodeReportSnapshot(payload: string): CourseProgressState | null {
+  try {
+    if (!payload || payload.length > 24000) return null;
+    const bytes = base64UrlToBytes(payload);
+    const json = new TextDecoder().decode(bytes);
+    const parsed: unknown = JSON.parse(json);
+    if (!isPlainObject(parsed)) return null;
+    if (!RECOGNISED_PROGRESS_KEYS.some((k) => k in parsed)) return null;
+    return sanitizeProgress(parsed);
+  } catch {
+    return null;
+  }
+}
+
+export function buildTextReportFromProgress(
+  progress: CourseProgressState,
+  studentName: string
+): string {
+  const name = studentName.trim() || progress.studentName?.trim() || 'VCE Maths Student';
+  const dateStr = new Date().toLocaleString('en-AU', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+  const warmupDone = Object.values(progress.warmupCompleted).filter(Boolean).length;
+  const labsDone = Object.values(progress.stage1LabsVisited).filter(Boolean).length;
+  const stars = Object.values(progress.matchChallengeStars).filter(Boolean).length;
+  const modViewed = Object.values(progress.stage2ModulesViewed).filter(Boolean).length;
+  const fadedDone = Object.values(progress.fadedExamplesPassed).filter(Boolean).length;
+  const spotDone = Object.values(progress.spotMistakesSolved).filter(Boolean).length;
+  const wordDone = Object.values(progress.wordProblemsSolved).filter(Boolean).length;
+
+  const lines: string[] = [
+    `QUADRATICS UNLOCKED — VCE PROGRESS REPORT`,
+    `Student: ${name}   |   Generated: ${dateStr}`,
+    `==================================================`,
+    `Stage 0 (Foundations Warm-Up): ${warmupDone}/${COURSE_TOTALS.warmupChecks} checks passed`,
+    `Stage 1 (Intuition Labs): ${labsDone}/${COURSE_TOTALS.stage1Labs} explored   |   Match-the-Parabola: ${stars}/${COURSE_TOTALS.matchStars} stars`,
+    `Stage 2 (Calculation Modules): ${modViewed}/${COURSE_TOTALS.stage2Modules} opened   |   Guided Examples: ${fadedDone}/${COURSE_TOTALS.fadedExamples} passed`,
+    `Stage 3 Extras: Spot the Mistake ${spotDone}/${COURSE_TOTALS.spotMistakes}   |   Word Problems ${wordDone}/${COURSE_TOTALS.wordProblems}`,
+    ``,
+    `PRACTICE SKILL BREAKDOWN:`,
+  ];
+
+  (Object.keys(SKILL_DISPLAY_NAMES) as PracticeSkillId[]).forEach((sid) => {
+    const st = progress.skillStats[sid];
+    const acc = st.attempts > 0 ? `${Math.round((st.correct / st.attempts) * 100)}%` : '—';
+    const hb = st.hintBreakdown;
+    const hintDetail = hb ? ` (H1:${hb.h1}, H2:${hb.h2}, Sol:${hb.h3})` : '';
+    lines.push(
+      `- ${SKILL_DISPLAY_NAMES[sid]}: ${st.correct}/${st.attempts} (${acc}), Hints: ${st.hintsUsed}${hintDetail}`
+    );
+  });
+
+  const topErrors = (Object.entries(progress.errorCounts ?? {}) as [ErrorTag, number][])
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1]);
+  if (topErrors.length > 0) {
+    lines.push('', 'TOP ERROR PATTERNS:');
+    topErrors.forEach(([tag, n]) => {
+      lines.push(`- ${ERROR_TAG_LABELS[tag]}: ${n}`);
+    });
+  }
+
+  const plan = buildActionPlan(progress);
+  if (plan.length > 0) {
+    lines.push('', 'NEXT SESSION ACTION PLAN:');
+    plan.forEach((p, idx) => {
+      lines.push(`${idx + 1}. ${p.title} — ${p.reason}`);
+    });
+  }
+
+  if (progress.missedLog.length > 0) {
+    const shown = Math.min(DEFAULT_TEXT_MISSED, progress.missedLog.length);
+    lines.push(
+      '',
+      `RECENT TRICKY QUESTIONS (Showing ${shown} of ${progress.missedLog.length}):`
+    );
+    progress.missedLog.slice(0, DEFAULT_TEXT_MISSED).forEach((m, i) => {
+      const retryNote = m.eventuallyCorrect ? ' [Self-corrected]' : '';
+      lines.push(
+        `${i + 1}. [${m.skillLabel}] ${latexToPlainMath(m.promptSummary)} | Answered: "${m.studentAnswer}" | Expected: "${m.expectedAnswer}"${retryNote}`
+      );
+    });
+  }
+
+  return lines.join('\n');
+}
+
+export function downloadHtmlReportFromProgress(
+  progress: CourseProgressState,
+  studentName: string
+): void {
+  const name = studentName.trim() || progress.studentName?.trim() || 'VCE Maths Student';
+  const dateStr = new Date().toLocaleString('en-AU', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+  const warmupDone = Object.values(progress.warmupCompleted).filter(Boolean).length;
+  const labsDone = Object.values(progress.stage1LabsVisited).filter(Boolean).length;
+  const stars = Object.values(progress.matchChallengeStars).filter(Boolean).length;
+  const modViewed = Object.values(progress.stage2ModulesViewed).filter(Boolean).length;
+  const fadedDone = Object.values(progress.fadedExamplesPassed).filter(Boolean).length;
+  const spotDone = Object.values(progress.spotMistakesSolved).filter(Boolean).length;
+  const wordDone = Object.values(progress.wordProblemsSolved).filter(Boolean).length;
+
+  const escapeHtml = (s: string) =>
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const skillRows = (Object.keys(SKILL_DISPLAY_NAMES) as PracticeSkillId[])
+    .map((sid) => {
+      const st = progress.skillStats[sid];
+      const acc = st.attempts > 0 ? `${Math.round((st.correct / st.attempts) * 100)}%` : '—';
+      const hb = st.hintBreakdown;
+      const hintDetail = hb ? ` (H1:${hb.h1}, H2:${hb.h2}, Sol:${hb.h3})` : '';
+      return `<tr><td>${escapeHtml(SKILL_DISPLAY_NAMES[sid])}</td><td>${st.correct} / ${st.attempts}</td><td>${acc}</td><td>${st.hintsUsed}${escapeHtml(hintDetail)}</td></tr>`;
+    })
+    .join('');
+
+  const topErrors = (Object.entries(progress.errorCounts ?? {}) as [ErrorTag, number][])
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1]);
+  const errorHtml =
+    topErrors.length === 0
+      ? ''
+      : `<h2>Top Error Patterns</h2><ul>${topErrors
+          .map(([tag, n]) => `<li><strong>${escapeHtml(ERROR_TAG_LABELS[tag])}</strong>: ${n}</li>`)
+          .join('')}</ul>`;
+
+  const plan = buildActionPlan(progress);
+  const planHtml =
+    plan.length === 0
+      ? ''
+      : `<h2>Next Session Action Plan</h2><ol>${plan
+          .map((p) => `<li><strong>${escapeHtml(p.title)}</strong> — ${escapeHtml(p.reason)}</li>`)
+          .join('')}</ol>`;
+
+  const missedShown = Math.min(DEFAULT_HTML_MISSED, progress.missedLog.length);
+  const missedHtml =
+    progress.missedLog.length === 0
+      ? '<p>No missed practice questions logged yet.</p>'
+      : `<p><em>Showing most recent ${missedShown} of ${progress.missedLog.length} entries.</em></p><ul>${progress.missedLog
+          .slice(0, DEFAULT_HTML_MISSED)
+          .map(
+            (m) =>
+              `<li><strong>${escapeHtml(m.skillLabel)}</strong> — ${escapeHtml(latexToPlainMath(m.promptSummary))}${m.eventuallyCorrect ? ' <em>(Self-corrected)</em>' : ''}<br/>Student answered: <code>${escapeHtml(m.studentAnswer)}</code> | Expected: <code>${escapeHtml(m.expectedAnswer)}</code>${m.timestamp ? ` <small>(${escapeHtml(m.timestamp)})</small>` : ''}</li>`
+          )
+          .join('')}</ul>`;
+
+  const html = `<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8" />
+<title>Quadratics Unlocked Progress Report — ${escapeHtml(name)}</title>
+<style>
+  @page { margin: 16mm; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 780px; margin: 36px auto; padding: 0 20px; color: #1e293b; line-height: 1.55; }
+  h1 { margin-bottom: 4px; }
+  .meta { color: #526075; margin-bottom: 24px; }
+  .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 24px; }
+  .card { border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px 14px; background: #f8fafc; break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
+  th, td { border-bottom: 1px solid #e2e8f0; padding: 9px 10px; text-align: left; }
+  th { background: #f1f5f9; }
+  li { break-inside: avoid; margin-bottom: 6px; }
+  code { background: #f1f5f9; padding: 2px 5px; border-radius: 4px; }
+  @media print { button { display: none; } }
+</style>
+</head>
+<body>
+  <button onclick="window.print()" style="float:right;padding:8px 14px;cursor:pointer;">Print / Save PDF</button>
+  <h1>Quadratics Unlocked — VCE Progress Report</h1>
+  <div class="meta">Student: <strong>${escapeHtml(name)}</strong> &bull; Generated: ${escapeHtml(dateStr)}</div>
+  <div class="cards">
+    <div class="card"><strong>Stage 0 Warm-Up</strong><br/>${warmupDone} / ${COURSE_TOTALS.warmupChecks} prerequisite checks passed</div>
+    <div class="card"><strong>Stage 1 Intuition Labs</strong><br/>${labsDone} / ${COURSE_TOTALS.stage1Labs} explored &bull; ${stars} / ${COURSE_TOTALS.matchStars} Target stars</div>
+    <div class="card"><strong>Stage 2 Calculation</strong><br/>${modViewed} / ${COURSE_TOTALS.stage2Modules} modules opened &bull; ${fadedDone} / ${COURSE_TOTALS.fadedExamples} guided checks</div>
+    <div class="card"><strong>Stage 3 Challenge Extras</strong><br/>Spot the Mistake: ${spotDone}/${COURSE_TOTALS.spotMistakes} &bull; Word Problems: ${wordDone}/${COURSE_TOTALS.wordProblems}</div>
+  </div>
+  <h2>Practice Skill Accuracy</h2>
+  <table>
+    <thead><tr><th>Skill Area</th><th>First-Try</th><th>Accuracy</th><th>Hints Used</th></tr></thead>
+    <tbody>${skillRows}</tbody>
+  </table>
+  ${errorHtml}
+  ${planHtml}
+  <h2>Questions to Review Next Session</h2>
+  ${missedHtml}
+</body>
+</html>`;
+
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  const slug =
+    name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'student';
+  a.download = `quadratics-progress-${slug}.html`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function loadProgress(): CourseProgressState {
@@ -257,14 +525,53 @@ function loadProgress(): CourseProgressState {
 
 export function useCourseProgress() {
   const [progress, setProgress] = useState<CourseProgressState>(loadProgress);
+  const [storageError, setStorageError] = useState<string | null>(null);
 
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+      setStorageError(null);
     } catch {
-      // Ignore storage quota / private browsing errors cleanly
+      setStorageError(
+        'Local browser storage is unavailable or full — your progress will stay in memory for this tab only. Use Backup (.json) or Download Printable Report before closing.'
+      );
     }
   }, [progress]);
+
+  const dismissStorageError = useCallback(() => setStorageError(null), []);
+
+  const setStudentName = useCallback((name: string) => {
+    setProgress((prev) => ({
+      ...prev,
+      studentName: name.slice(0, 60),
+    }));
+  }, []);
+
+  const exportProgressJson = useCallback(() => {
+    return JSON.stringify({ ...progress, schemaVersion: 1 }, null, 2);
+  }, [progress]);
+
+  const importProgressJson = useCallback(
+    (rawJson: string): { ok: boolean; error?: string } => {
+      try {
+        const parsed: unknown = JSON.parse(rawJson);
+        if (!isPlainObject(parsed)) {
+          return { ok: false, error: 'Invalid backup file: expected a JSON object.' };
+        }
+        if (!RECOGNISED_PROGRESS_KEYS.some((k) => k in parsed)) {
+          return {
+            ok: false,
+            error: 'Invalid backup file: no Quadratics Unlocked progress fields found.',
+          };
+        }
+        setProgress(sanitizeProgress(parsed));
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Could not read JSON backup — make sure the file is valid JSON.' };
+      }
+    },
+    []
+  );
 
   const markWarmupDone = useCallback((id: string) => {
     setProgress((prev) => ({
@@ -518,202 +825,22 @@ export function useCourseProgress() {
   }, []);
 
   const buildTextReport = useCallback(
-    (studentName: string) => {
-      const name = studentName.trim() || 'VCE Maths Student';
-      const dateStr = new Date().toLocaleString('en-AU', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      });
-
-      const warmupDone = Object.values(progress.warmupCompleted).filter(Boolean).length;
-      const labsDone = Object.values(progress.stage1LabsVisited).filter(Boolean).length;
-      const stars = Object.values(progress.matchChallengeStars).filter(Boolean).length;
-      const modViewed = Object.values(progress.stage2ModulesViewed).filter(Boolean).length;
-      const fadedDone = Object.values(progress.fadedExamplesPassed).filter(Boolean).length;
-      const spotDone = Object.values(progress.spotMistakesSolved).filter(Boolean).length;
-      const wordDone = Object.values(progress.wordProblemsSolved).filter(Boolean).length;
-
-      const lines: string[] = [
-        `QUADRATICS UNLOCKED — VCE PROGRESS REPORT`,
-        `Student: ${name}   |   Generated: ${dateStr}`,
-        `==================================================`,
-        `Stage 0 (Foundations Warm-Up): ${warmupDone}/12 checks passed`,
-        `Stage 1 (Intuition Labs): ${labsDone}/6 explored   |   Match-the-Parabola: ${stars}/5 stars`,
-        `Stage 2 (Calculation Modules): ${modViewed}/5 opened   |   Guided Examples: ${fadedDone}/5 passed`,
-        `Stage 3 Extras: Spot the Mistake ${spotDone}/8   |   Word Problems ${wordDone}/4`,
-        ``,
-        `PRACTICE SKILL BREAKDOWN:`,
-      ];
-
-      (Object.keys(SKILL_DISPLAY_NAMES) as PracticeSkillId[]).forEach((sid) => {
-        const st = progress.skillStats[sid];
-        const acc = st.attempts > 0 ? `${Math.round((st.correct / st.attempts) * 100)}%` : '—';
-        const hb = st.hintBreakdown;
-        const hintDetail = hb ? ` (H1:${hb.h1}, H2:${hb.h2}, Sol:${hb.h3})` : '';
-        lines.push(
-          `- ${SKILL_DISPLAY_NAMES[sid]}: ${st.correct}/${st.attempts} (${acc}), Hints: ${st.hintsUsed}${hintDetail}`
-        );
-      });
-
-      const topErrors = (Object.entries(progress.errorCounts ?? {}) as [ErrorTag, number][])
-        .filter(([, n]) => n > 0)
-        .sort((a, b) => b[1] - a[1]);
-      if (topErrors.length > 0) {
-        lines.push('', 'TOP ERROR PATTERNS:');
-        topErrors.forEach(([tag, n]) => {
-          lines.push(`- ${ERROR_TAG_LABELS[tag]}: ${n}`);
-        });
-      }
-
-      const plan = buildActionPlan(progress);
-      if (plan.length > 0) {
-        lines.push('', 'NEXT SESSION ACTION PLAN:');
-        plan.forEach((p, idx) => {
-          lines.push(`${idx + 1}. ${p.title} — ${p.reason}`);
-        });
-      }
-
-      if (progress.missedLog.length > 0) {
-        const shown = Math.min(DEFAULT_TEXT_MISSED, progress.missedLog.length);
-        lines.push(
-          '',
-          `RECENT TRICKY QUESTIONS (Showing ${shown} of ${progress.missedLog.length}):`
-        );
-        progress.missedLog.slice(0, DEFAULT_TEXT_MISSED).forEach((m, i) => {
-          const retryNote = m.eventuallyCorrect ? ' [Self-corrected]' : '';
-          lines.push(
-            `${i + 1}. [${m.skillLabel}] ${latexToPlainMath(m.promptSummary)} | Answered: "${m.studentAnswer}" | Expected: "${m.expectedAnswer}"${retryNote}`
-          );
-        });
-      }
-
-      return lines.join('\n');
-    },
+    (studentName: string) => buildTextReportFromProgress(progress, studentName),
     [progress]
   );
 
   const downloadHtmlReport = useCallback(
-    (studentName: string) => {
-      const name = studentName.trim() || 'VCE Maths Student';
-      const dateStr = new Date().toLocaleString('en-AU', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      });
-
-      const warmupDone = Object.values(progress.warmupCompleted).filter(Boolean).length;
-      const labsDone = Object.values(progress.stage1LabsVisited).filter(Boolean).length;
-      const stars = Object.values(progress.matchChallengeStars).filter(Boolean).length;
-      const modViewed = Object.values(progress.stage2ModulesViewed).filter(Boolean).length;
-      const fadedDone = Object.values(progress.fadedExamplesPassed).filter(Boolean).length;
-      const spotDone = Object.values(progress.spotMistakesSolved).filter(Boolean).length;
-      const wordDone = Object.values(progress.wordProblemsSolved).filter(Boolean).length;
-
-      const escapeHtml = (s: string) =>
-        s
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
-
-      const skillRows = (Object.keys(SKILL_DISPLAY_NAMES) as PracticeSkillId[])
-        .map((sid) => {
-          const st = progress.skillStats[sid];
-          const acc = st.attempts > 0 ? `${Math.round((st.correct / st.attempts) * 100)}%` : '—';
-          const hb = st.hintBreakdown;
-          const hintDetail = hb ? ` (H1:${hb.h1}, H2:${hb.h2}, Sol:${hb.h3})` : '';
-          return `<tr><td>${escapeHtml(SKILL_DISPLAY_NAMES[sid])}</td><td>${st.correct} / ${st.attempts}</td><td>${acc}</td><td>${st.hintsUsed}${escapeHtml(hintDetail)}</td></tr>`;
-        })
-        .join('');
-
-      const topErrors = (Object.entries(progress.errorCounts ?? {}) as [ErrorTag, number][])
-        .filter(([, n]) => n > 0)
-        .sort((a, b) => b[1] - a[1]);
-      const errorHtml =
-        topErrors.length === 0
-          ? ''
-          : `<h2>Top Error Patterns</h2><ul>${topErrors
-              .map(([tag, n]) => `<li><strong>${escapeHtml(ERROR_TAG_LABELS[tag])}</strong>: ${n}</li>`)
-              .join('')}</ul>`;
-
-      const plan = buildActionPlan(progress);
-      const planHtml =
-        plan.length === 0
-          ? ''
-          : `<h2>Next Session Action Plan</h2><ol>${plan
-              .map((p) => `<li><strong>${escapeHtml(p.title)}</strong> — ${escapeHtml(p.reason)}</li>`)
-              .join('')}</ol>`;
-
-      const missedShown = Math.min(DEFAULT_HTML_MISSED, progress.missedLog.length);
-      const missedHtml =
-        progress.missedLog.length === 0
-          ? '<p>No missed practice questions logged yet.</p>'
-          : `<p><em>Showing most recent ${missedShown} of ${progress.missedLog.length} entries.</em></p><ul>${progress.missedLog
-              .slice(0, DEFAULT_HTML_MISSED)
-              .map(
-                (m) =>
-                  `<li><strong>${escapeHtml(m.skillLabel)}</strong> — ${escapeHtml(latexToPlainMath(m.promptSummary))}${m.eventuallyCorrect ? ' <em>(Self-corrected)</em>' : ''}<br/>Student answered: <code>${escapeHtml(m.studentAnswer)}</code> | Expected: <code>${escapeHtml(m.expectedAnswer)}</code>${m.timestamp ? ` <small>(${escapeHtml(m.timestamp)})</small>` : ''}</li>`
-              )
-              .join('')}</ul>`;
-
-      const html = `<!doctype html>
-<html lang="en-AU">
-<head>
-<meta charset="utf-8" />
-<title>Quadratics Unlocked Progress Report — ${escapeHtml(name)}</title>
-<style>
-  @page { margin: 16mm; }
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 780px; margin: 36px auto; padding: 0 20px; color: #1e293b; line-height: 1.55; }
-  h1 { margin-bottom: 4px; }
-  .meta { color: #526075; margin-bottom: 24px; }
-  .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 24px; }
-  .card { border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px 14px; background: #f8fafc; break-inside: avoid; }
-  table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
-  th, td { border-bottom: 1px solid #e2e8f0; padding: 9px 10px; text-align: left; }
-  th { background: #f1f5f9; }
-  li { break-inside: avoid; margin-bottom: 6px; }
-  code { background: #f1f5f9; padding: 2px 5px; border-radius: 4px; }
-  @media print { button { display: none; } }
-</style>
-</head>
-<body>
-  <button onclick="window.print()" style="float:right;padding:8px 14px;cursor:pointer;">Print / Save PDF</button>
-  <h1>Quadratics Unlocked — VCE Progress Report</h1>
-  <div class="meta">Student: <strong>${escapeHtml(name)}</strong> &bull; Generated: ${escapeHtml(dateStr)}</div>
-  <div class="cards">
-    <div class="card"><strong>Stage 0 Warm-Up</strong><br/>${warmupDone} / 12 prerequisite checks passed</div>
-    <div class="card"><strong>Stage 1 Intuition Labs</strong><br/>${labsDone} / 6 explored &bull; ${stars} / 5 Target stars</div>
-    <div class="card"><strong>Stage 2 Calculation</strong><br/>${modViewed} / 5 modules opened &bull; ${fadedDone} / 5 guided checks</div>
-    <div class="card"><strong>Stage 3 Challenge Extras</strong><br/>Spot the Mistake: ${spotDone}/8 &bull; Word Problems: ${wordDone}/4</div>
-  </div>
-  <h2>Practice Skill Accuracy</h2>
-  <table>
-    <thead><tr><th>Skill Area</th><th>First-Try</th><th>Accuracy</th><th>Hints Used</th></tr></thead>
-    <tbody>${skillRows}</tbody>
-  </table>
-  ${errorHtml}
-  ${planHtml}
-  <h2>Questions to Review Next Session</h2>
-  ${missedHtml}
-</body>
-</html>`;
-
-      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      const slug =
-        name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'student';
-      a.download = `quadratics-progress-${slug}.html`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    },
+    (studentName: string) => downloadHtmlReportFromProgress(progress, studentName),
     [progress]
   );
 
   return {
     progress,
+    storageError,
+    dismissStorageError,
+    setStudentName,
+    exportProgressJson,
+    importProgressJson,
     markWarmupDone,
     recordWarmupAttempt,
     markStage1LabVisited,

@@ -4,6 +4,7 @@ import { StageId } from '../types/course';
 export interface CourseRoute {
   stage: StageId;
   subtab?: string;
+  reportPayload?: string;
 }
 
 const STAGE_IDS: StageId[] = ['stage0', 'stage1', 'stage2', 'stage3'];
@@ -14,11 +15,19 @@ const STAGE2_ALIASES: Record<string, string> = {
   m3: 'm3-completing-square',
   m4: 'm4-discriminant-formula',
   m5: 'm5-sketching-apps',
+  m6: 'm6-vce-extension',
 };
 
 export function parseHashRoute(hash: string): CourseRoute {
   const clean = hash.replace(/^#\/?/, '').trim();
   if (!clean) return { stage: 'stage0' };
+  if (clean.startsWith('report=')) {
+    return {
+      stage: 'stage3',
+      subtab: 'procedural',
+      reportPayload: clean.slice('report='.length),
+    };
+  }
   const [rawStage, rawSub] = clean.split('/');
   const stage = STAGE_IDS.includes(rawStage as StageId) ? (rawStage as StageId) : 'stage0';
   if (!rawSub) return { stage };
@@ -27,6 +36,7 @@ export function parseHashRoute(hash: string): CourseRoute {
 }
 
 export function formatHashRoute(route: CourseRoute): string {
+  if (route.reportPayload) return `#report=${route.reportPayload}`;
   if (!route.subtab) return `#${route.stage}`;
   if (route.stage === 'stage2') {
     const short = Object.entries(STAGE2_ALIASES).find(([, full]) => full === route.subtab)?.[0];

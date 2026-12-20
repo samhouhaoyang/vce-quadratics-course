@@ -1,7 +1,9 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Check, Copy, Download, Trash2, X } from 'lucide-react';
+import { Check, Copy, Download, Link2, Trash2, Upload, X } from 'lucide-react';
+import { COURSE_TOTALS } from '../../data/courseTotals';
 import {
   buildActionPlan,
+  encodeReportSnapshot,
   ERROR_TAG_LABELS,
   SKILL_DISPLAY_NAMES,
 } from '../../hooks/useCourseProgress';
@@ -13,43 +15,90 @@ interface ProgressReportModalProps {
   open: boolean;
   onClose: () => void;
   progress: CourseProgressState;
+  readOnly?: boolean;
+  onChangeStudentName?: (name: string) => void;
+  onExportJson?: () => string;
+  onImportJson?: (raw: string) => { ok: boolean; error?: string };
   onNavigateHash?: (hash: string) => void;
   buildTextReport: (studentName: string) => string;
   onDownloadHtml: (studentName: string) => void;
   onResetProgress: () => void;
 }
 
+async function copyWithFallback(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to execCommand
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', 'true');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    if (ok) return true;
+  } catch {
+    // Fall through
+  }
+  return false;
+}
+
 export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
   open,
   onClose,
   progress,
+  readOnly = false,
+  onChangeStudentName,
+  onExportJson,
+  onImportJson,
   onNavigateHash,
   buildTextReport,
   onDownloadHtml,
   onResetProgress,
 }) => {
-  const [studentName, setStudentName] = useState('');
+  const [studentName, setStudentName] = useState(progress.studentName ?? '');
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [shareState, setShareState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [shareFallbackUrl, setShareFallbackUrl] = useState('');
+  const [restoreMsg, setRestoreMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(
+    null
+  );
   const [confirmReset, setConfirmReset] = useState(false);
   const [showAllMissed, setShowAllMissed] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
+  const shareTimerRef = useRef<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
   useDialogA11y(open, onClose, panelRef);
 
   useEffect(() => {
+    setStudentName(progress.studentName ?? '');
+  }, [progress.studentName, open]);
+
+  useEffect(() => {
     if (!open) {
       setConfirmReset(false);
       setCopyState('idle');
+      setShareState('idle');
+      setShareFallbackUrl('');
+      setRestoreMsg(null);
     }
   }, [open]);
 
   useEffect(() => {
     return () => {
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
     };
   }, []);
 
@@ -57,42 +106,66 @@ export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
 
   const textSummary = buildTextReport(studentName);
 
-  const markCopiedTemporarily = () => {
-    setCopyState('copied');
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
+  const handleCopy = async () => {
+    const ok = await copyWithFallback(textSummary);
+    setCopyState(ok ? 'copied' : 'failed');
+    if (ok) {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopyState('idle'), 2200);
     }
-    copyTimerRef.current = window.setTimeout(() => setCopyState('idle'), 2200);
   };
 
-  const handleCopy = async () => {
+  const handleCopyShareLink = async () => {
+    const snap = encodeReportSnapshot({
+      ...progress,
+      studentName: studentName.trim() || progress.studentName,
+    });
+    const url = `${window.location.origin}${window.location.pathname}#report=${snap}`;
+    const ok = await copyWithFallback(url);
+    if (ok) {
+      setShareState('copied');
+      setShareFallbackUrl('');
+      if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+      shareTimerRef.current = window.setTimeout(() => setShareState('idle'), 2200);
+    } else {
+      setShareState('failed');
+      setShareFallbackUrl(url);
+    }
+  };
+
+  const handleBackupJson = () => {
+    const raw = onExportJson ? onExportJson() : JSON.stringify(progress, null, 2);
+    const blob = new Blob([raw], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const slug =
+      (studentName.trim() || 'student')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'student';
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `quadratics-backup-${slug}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onImportJson) return;
     try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(textSummary);
-        markCopiedTemporarily();
-        return;
+      const text = await file.text();
+      const res = onImportJson(text);
+      if (res.ok) {
+        setRestoreMsg({ tone: 'success', text: 'Backup restored successfully!' });
+      } else {
+        setRestoreMsg({ tone: 'error', text: res.error ?? 'Could not restore backup.' });
       }
     } catch {
-      // Fall through to execCommand fallback
+      setRestoreMsg({ tone: 'error', text: 'Could not read the selected file.' });
     }
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = textSummary;
-      ta.setAttribute('readonly', 'true');
-      ta.style.position = 'fixed';
-      ta.style.left = '-9999px';
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand('copy');
-      document.body.removeChild(ta);
-      if (ok) {
-        markCopiedTemporarily();
-        return;
-      }
-    } catch {
-      // Fall through to manual copy UI
-    }
-    setCopyState('failed');
   };
 
   const warmupDone = Object.values(progress.warmupCompleted).filter(Boolean).length;
@@ -122,7 +195,9 @@ export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
       >
         <div className="drawer-head">
           <h2 id={titleId} style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>
-            Student Progress Summary & Tutor Export
+            {readOnly
+              ? 'Shared Student Progress Snapshot (Read-Only)'
+              : 'Student Progress Summary & Tutor Export'}
           </h2>
           <button type="button" className="btn-ghost" onClick={onClose} aria-label="Close modal">
             <X size={18} />
@@ -130,36 +205,60 @@ export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
         </div>
 
         <div className="drawer-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div>
-            <label
-              htmlFor="report-student-name"
-              style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: '6px' }}
+          {readOnly && (
+            <div
+              className="feedback-box"
+              style={{
+                marginTop: 0,
+                background: 'var(--accent-primary-soft)',
+                borderColor: 'var(--accent-primary-border)',
+                color: 'var(--accent-primary)',
+              }}
             >
-              Student Name (optional, included on exported report):
-            </label>
-            <input
-              id="report-student-name"
-              type="text"
-              className="math-input"
-              style={{ width: '100%', fontFamily: 'var(--font-sans)' }}
-              placeholder="e.g. Alex (Year 9)"
-              value={studentName}
-              onChange={(e) => setStudentName(e.target.value)}
-            />
-          </div>
+              Viewing a shared read-only student snapshot — your own saved progress on this device
+              is untouched.
+            </div>
+          )}
+
+          {readOnly ? (
+            <div className="card-subtle">
+              <strong>Student:</strong> {studentName.trim() || 'VCE Maths Student'}
+            </div>
+          ) : (
+            <div>
+              <label
+                htmlFor="report-student-name"
+                style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: '6px' }}
+              >
+                Student Name (saved locally &amp; included on exported report):
+              </label>
+              <input
+                id="report-student-name"
+                type="text"
+                className="math-input"
+                style={{ width: '100%', fontFamily: 'var(--font-sans)' }}
+                placeholder="e.g. Alex (Year 9)"
+                value={studentName}
+                onChange={(e) => {
+                  setStudentName(e.target.value);
+                  onChangeStudentName?.(e.target.value);
+                }}
+              />
+            </div>
+          )}
 
           <div className="grid-2">
             <div className="card-subtle">
-              <strong>Stage 0 Warm-Up:</strong> {warmupDone} / 12 checks cleared
+              <strong>Stage 0 Warm-Up:</strong> {warmupDone} / {COURSE_TOTALS.warmupChecks} checks cleared
             </div>
             <div className="card-subtle">
-              <strong>Stage 1 Intuition:</strong> {labsDone} / 6 labs • {stars} / 5 Target stars
+              <strong>Stage 1 Intuition:</strong> {labsDone} / {COURSE_TOTALS.stage1Labs} labs • {stars} / {COURSE_TOTALS.matchStars} Target stars
             </div>
             <div className="card-subtle">
-              <strong>Stage 2 Understanding:</strong> {modulesViewed} / 5 modules • {fadedDone} / 5 faded checks
+              <strong>Stage 2 Understanding:</strong> {modulesViewed} / {COURSE_TOTALS.stage2Modules} modules • {fadedDone} / {COURSE_TOTALS.fadedExamples} faded checks
             </div>
             <div className="card-subtle">
-              <strong>Stage 3 Extras:</strong> {spotDone}/8 mistakes caught • {wordDone}/4 word problems
+              <strong>Stage 3 Extras:</strong> {spotDone}/{COURSE_TOTALS.spotMistakes} mistakes caught • {wordDone}/{COURSE_TOTALS.wordProblems} word problems
             </div>
           </div>
 
@@ -304,6 +403,12 @@ export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
             </div>
           )}
 
+          {restoreMsg && (
+            <div className={`feedback-box ${restoreMsg.tone}`} style={{ marginTop: 0 }}>
+              {restoreMsg.text}
+            </div>
+          )}
+
           {copyState === 'failed' && (
             <div className="feedback-box warning" style={{ marginTop: 0 }}>
               <strong>Clipboard blocked</strong> — press Ctrl+C / Cmd+C to copy the summary below:
@@ -325,52 +430,110 @@ export const ProgressReportModal: React.FC<ProgressReportModalProps> = ({
             </div>
           )}
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              <button type="button" className="btn-primary" onClick={handleCopy}>
-                {copyState === 'copied' ? <Check size={15} /> : <Copy size={15} />}
-                {copyState === 'copied' ? 'Copied Summary!' : 'Copy Summary to Clipboard'}
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => onDownloadHtml(studentName)}
-              >
-                <Download size={15} /> Download Printable Report (.html)
-              </button>
+          {shareState === 'failed' && shareFallbackUrl && (
+            <div className="feedback-box warning" style={{ marginTop: 0 }}>
+              <strong>Clipboard blocked</strong> — copy this shareable report link manually:
+              <input
+                type="text"
+                readOnly
+                value={shareFallbackUrl}
+                onFocus={(e) => e.currentTarget.select()}
+                className="math-input"
+                style={{ width: '100%', marginTop: '8px', fontSize: '12px' }}
+              />
             </div>
+          )}
 
-            {!confirmReset ? (
-              <button
-                type="button"
-                className="btn-ghost"
-                style={{ color: '#b91c1c' }}
-                onClick={() => setConfirmReset(true)}
-              >
-                <Trash2 size={14} /> Reset Progress
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+            <button type="button" className="btn-primary" onClick={handleCopy}>
+              {copyState === 'copied' ? <Check size={15} /> : <Copy size={15} />}
+              {copyState === 'copied' ? 'Copied Summary!' : 'Copy Summary to Clipboard'}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleCopyShareLink}
+            >
+              {shareState === 'copied' ? <Check size={15} /> : <Link2 size={15} />}
+              {shareState === 'copied' ? 'Link Copied!' : 'Copy Shareable Report Link'}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => onDownloadHtml(studentName)}
+            >
+              <Download size={15} /> Download Printable Report (.html)
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center' }}>
+            {readOnly ? (
+              <button type="button" className="btn-primary" onClick={onClose}>
+                Close Snapshot
               </button>
             ) : (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  style={{ background: 'var(--error-bg)', color: 'var(--error-ink)', borderColor: 'var(--error-border)' }}
-                  onClick={() => {
-                    onResetProgress();
-                    setConfirmReset(false);
-                    onClose();
-                  }}
-                >
-                  Confirm Wipe
-                </button>
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  onClick={() => setConfirmReset(false)}
-                >
-                  Cancel
-                </button>
-              </div>
+              <>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  <button type="button" className="btn-ghost" onClick={handleBackupJson}>
+                    <Download size={14} /> Backup (.json)
+                  </button>
+                  {onImportJson && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <Upload size={14} /> Restore (.json)
+                      </button>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".json,application/json"
+                        style={{ display: 'none' }}
+                        onChange={handleRestoreFile}
+                      />
+                    </>
+                  )}
+                </div>
+
+                {!confirmReset ? (
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    style={{ color: '#b91c1c' }}
+                    onClick={() => setConfirmReset(true)}
+                  >
+                    <Trash2 size={14} /> Reset Progress
+                  </button>
+                ) : (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{
+                        background: 'var(--error-bg)',
+                        color: 'var(--error-ink)',
+                        borderColor: 'var(--error-border)',
+                      }}
+                      onClick={() => {
+                        onResetProgress();
+                        setConfirmReset(false);
+                        onClose();
+                      }}
+                    >
+                      Confirm Wipe
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => setConfirmReset(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

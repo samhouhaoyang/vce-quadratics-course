@@ -628,6 +628,7 @@ button {
   padding: 2px 8px;
   border-radius: 6px;
   background: var(--bg-subtle);
+  white-space: nowrap;
   border: 1px solid var(--border-subtle);
 }
 
@@ -1042,4 +1043,27 @@ input[type='range']::-moz-range-thumb {
 
 .muted {
   color: var(--ink-muted);
+}
+
+[id^='warmup-check-'],
+.example-card {
+  scroll-margin-top: 108px;
+}
+
+.katex-display {
+  overflow-x: auto;
+  overflow-y: visible;
+  padding: 4px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

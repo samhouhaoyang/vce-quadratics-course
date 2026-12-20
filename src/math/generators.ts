@@ -3,6 +3,7 @@ import {
   discriminant,
   evalQuadratic,
   exactRoots,
+  isPerfectSquare,
   simplifyFraction,
   simplifySurd,
 } from './algebra';
@@ -240,7 +241,7 @@ export function generateSubstitutionQuestion(rng: () => number = Math.random): G
 }
 
 export function generateFactorisingNFLQuestion(rng: () => number = Math.random): GeneratedQuestion {
-  const variant = Math.floor(rng() * 5);
+  const variant = randInt(rng, 0, 6);
 
   if (variant === 0) {
     // Monic x^2 + bx + c = 0
@@ -482,6 +483,109 @@ export function generateFactorisingNFLQuestion(rng: () => number = Math.random):
     };
   }
 
+  if (variant === 5) {
+    // Perfect square trinomial: (x - r)^2 = 0
+    let r = randInt(rng, -6, 6);
+    while (r === 0) r = randInt(rng, -6, 6);
+    const b = -2 * r;
+    const c = r * r;
+    const eqLatex = formatQuadraticExpanded(1, b, c, { lhs: '', rhs: '0' });
+    const bracketInner = r > 0 ? `x - ${r}` : `x + ${Math.abs(r)}`;
+
+    return {
+      id: makeUid('fac-psq', rng),
+      skillId: 'factorising',
+      skillLabel: 'Factorising & Null Factor Law',
+      tag: 'Perfect Square Trinomial',
+      prompt: 'Solve for x by factorising this perfect square trinomial.',
+      promptMath: eqLatex,
+      answerSpec: {
+        type: 'roots',
+        canonical: `${r}`,
+        rootsValues: [r],
+      },
+      placeholder: 'e.g. 3',
+      hint1: `Check if c = ${c} is the square of half of b (${b / 2}).`,
+      hint2: `Rewrite as $(${bracketInner})^2 = 0$, then solve via Null Factor Law.`,
+      steps: [
+        {
+          id: 'psq-1',
+          title: 'Recognise the perfect square pattern',
+          math: `\\left(\\frac{${b}}{2}\\right)^2 = (${b / 2})^2 = ${c} \\implies (${bracketInner})^2 = 0`,
+          explanation: `Both factors are identical because Δ = (${b})² - 4(1)(${c}) = 0.`,
+        },
+        {
+          id: 'psq-2',
+          title: 'Apply Null Factor Law',
+          math: `${bracketInner} = 0 \\implies x = ${r}`,
+          explanation: `There is one repeated solution x = ${r}, so the parabola touches the x-axis at (${r}, 0).`,
+        },
+      ],
+      finalAnswerMath: `x = ${r}\\;(\\text{repeated root})`,
+      graph: {
+        a: 1,
+        b,
+        c,
+        highlightXIntercepts: true,
+        highlightVertex: true,
+        caption: `Δ = 0: the turning point kisses the x-axis at (${r}, 0).`,
+      },
+    };
+  }
+
+  if (variant === 6) {
+    // Non-monic Difference of Two Squares: 4x^2 - p^2 = 0
+    const p = pick(rng, [1, 3, 5, 7]);
+    const c = -p * p;
+    const eqLatex = `4x^2 - ${p * p} = 0`;
+    const rPos = p / 2;
+    const rNeg = -p / 2;
+
+    return {
+      id: makeUid('fac-nmdots', rng),
+      skillId: 'factorising',
+      skillLabel: 'Factorising & Null Factor Law',
+      tag: 'Non-Monic DOTS',
+      prompt: 'Solve for x using Difference of Two Squares (exact fractions).',
+      promptMath: eqLatex,
+      answerSpec: {
+        type: 'roots',
+        canonical: `-${p}/2, ${p}/2`,
+        rootsValues: [rNeg, rPos],
+      },
+      placeholder: 'e.g. -3/2, 3/2',
+      hint1: `Spot two perfect squares: $4x^2 = (2x)^2$ and $${p * p} = ${p}^2$.`,
+      hint2: `Factorise as $(2x - ${p})(2x + ${p}) = 0$, then solve both brackets.`,
+      steps: [
+        {
+          id: 'nmd-1',
+          title: 'Write as a Difference of Two Squares',
+          math: `(2x)^2 - ${p}^2 = 0 \\implies (2x - ${p})(2x + ${p}) = 0`,
+          explanation: `Apply a² - b² = (a - b)(a + b) with a = 2x and b = ${p}.`,
+        },
+        {
+          id: 'nmd-2',
+          title: 'Apply Null Factor Law',
+          math: `2x - ${p} = 0 \\implies x = \\frac{${p}}{2}; \\qquad 2x + ${p} = 0 \\implies x = -\\frac{${p}}{2}`,
+          explanation: 'Remember to include BOTH the positive and negative solutions!',
+        },
+      ],
+      finalAnswerMath: `x = -\\frac{${p}}{2},\\; x = \\frac{${p}}{2}`,
+      graph: {
+        a: 4,
+        b: 0,
+        c,
+        xMin: -5,
+        xMax: 5,
+        yMin: Math.min(-10, c - 3),
+        yMax: 10,
+        highlightXIntercepts: true,
+        highlightVertex: true,
+        caption: `Symmetric exact intercepts at (-${p}/2, 0) and (${p}/2, 0).`,
+      },
+    };
+  }
+
   // Non-monic: (2x - p)(x - q) = 0, with p odd so factorised nicely
   const p = pick(rng, [-5, -3, -1, 1, 3, 5]);
   const q = pick(rng, [-4, -3, -2, -1, 1, 2, 3, 4]);
@@ -556,8 +660,97 @@ export function generateFactorisingNFLQuestion(rng: () => number = Math.random):
 export function generateCompletingSquareQuestion(
   rng: () => number = Math.random
 ): GeneratedQuestion {
-  const useNegA = rng() < 0.25;
-  const a = useNegA ? -1 : 1;
+  const roll = rng();
+
+  // Branch C (~20%): Monic odd b with exact fractional turning point
+  if (roll >= 0.8) {
+    const b = pick(rng, [-5, -3, -1, 1, 3, 5]);
+    const c = randInt(rng, -4, 4);
+    const a = 1;
+    const hFrac = simplifyFraction(-b, 2);
+    const kFrac = simplifyFraction(4 * c - b * b, 4);
+    const h = -b / 2;
+    const k = (4 * c - b * b) / 4;
+    const fmtFracTex = (f: { num: number; den: number }) =>
+      f.den === 1
+        ? String(f.num)
+        : `${f.num < 0 ? '-' : ''}\\frac{${Math.abs(f.num)}}{${f.den}}`;
+    const fmtFracPlain = (f: { num: number; den: number }) =>
+      f.den === 1 ? String(f.num) : `${f.num}/${f.den}`;
+
+    const halfBNum = b; // b/2
+    const absHalfB = Math.abs(halfBNum);
+    const sqNum = b * b; // (b/2)^2 = b^2/4
+    const bracketOp = b > 0 ? '+' : '-';
+    const kAbsTex = fmtFracTex({ num: Math.abs(kFrac.num), den: kFrac.den });
+    const kPartTex = kFrac.num === 0 ? '' : kFrac.num > 0 ? ` + ${kAbsTex}` : ` - ${kAbsTex}`;
+    const tpForm = `y = \\left(x ${bracketOp} \\frac{${absHalfB}}{2}\\right)^2${kPartTex}`;
+    const cTail = c === 0 ? '' : c > 0 ? ` + ${c}` : ` - ${Math.abs(c)}`;
+    const expForm = formatQuadraticExpanded(a, b, c, { colorCoded: true });
+    const canonical = `(${fmtFracPlain(hFrac)}, ${fmtFracPlain(kFrac)})`;
+    const tpTex = `\\left(${fmtFracTex(hFrac)},\\; ${fmtFracTex(kFrac)}\\right)`;
+
+    return {
+      id: makeUid('csq-odd', rng),
+      skillId: 'completingSquare',
+      skillLabel: 'Completing the Square & Turning Point',
+      tag: 'Odd b (Exact Fractions)',
+      prompt: 'Complete the square to find the exact turning point (h, k) as fractions.',
+      promptMath: expForm,
+      answerSpec: {
+        type: 'coordinate',
+        canonical,
+        coordinateValue: [h, k],
+        diagnostics: {
+          flippedVertexX: [-h, k],
+          swappedVertexCoords: h !== k ? [k, h] : undefined,
+        },
+      },
+      placeholder: 'e.g. (-3/2, -5/4)',
+      hint1: `Half of ${b} is $\\frac{${b}}{2}$. Keep exact fractions — square top and bottom separately!`,
+      hint2: `Add and subtract $\\left(\\frac{${b}}{2}\\right)^2 = \\frac{${sqNum}}{4}$, then combine with ${c} over denominator 4.`,
+      steps: [
+        {
+          id: 'csq-odd-1',
+          title: 'Halve b and square as an exact fraction',
+          math: `\\left(\\frac{${b}}{2}\\right)^2 = \\frac{${sqNum}}{4}`,
+          explanation: `Keep $\\frac{${b}}{2}$ exact rather than rounding decimals.`,
+        },
+        {
+          id: 'csq-odd-2',
+          title: 'Add and subtract b²/4 and combine constants over 4',
+          math: `y = \\left(x^2 ${b > 0 ? `+ ${b}x` : `- ${Math.abs(b)}x`} + \\frac{${sqNum}}{4}\\right) - \\frac{${sqNum}}{4}${cTail}`,
+          explanation: `Rewrite ${c} as $\\frac{${4 * c}}{4}$ so both fractions share denominator 4.`,
+          microSteps: [
+            `Bracket becomes $\\left(x ${bracketOp} \\frac{${absHalfB}}{2}\\right)^2$.`,
+            `Constant: $-\\frac{${sqNum}}{4} + \\frac{${4 * c}}{4} = \\frac{${4 * c - sqNum}}{4} = ${fmtFracTex(kFrac)}$.`,
+          ],
+        },
+        {
+          id: 'csq-odd-3',
+          title: 'Read off exact turning point',
+          math: `${tpForm} \\implies \\text{TP } ${tpTex}`,
+          explanation: `Set the bracket equal to 0 to get $h = ${fmtFracTex(hFrac)}$; the outside constant is $k = ${fmtFracTex(kFrac)}$.`,
+        },
+      ],
+      finalAnswerMath: `\\text{Turning point } ${tpTex}`,
+      graph: {
+        a,
+        b,
+        c,
+        xMin: Math.min(-6, Math.floor(h) - 3),
+        xMax: Math.max(6, Math.ceil(h) + 3),
+        yMin: Math.min(-8, Math.floor(k) - 3),
+        yMax: Math.max(8, Math.ceil(k) + 3),
+        highlightVertex: true,
+        showAxisOfSymmetry: true,
+        caption: `Exact turning point at ${canonical}.`,
+      },
+    };
+  }
+
+  // Branch A (~55%: a = ±1) and Branch B (~25%: non-monic a = ±2)
+  const a = roll < 0.55 ? (rng() < 0.28 ? -1 : 1) : rng() < 0.35 ? -2 : 2;
   const halfB = pick(rng, [-4, -3, -2, -1, 1, 2, 3, 4]);
   const bInner = 2 * halfB; // so x^2 + bInner x + ...
   const h = -halfB;
@@ -566,20 +759,24 @@ export function generateCompletingSquareQuestion(
   const b = a * bInner;
   const c = a * halfB * halfB + k;
   const sq = halfB * halfB;
+  const aSq = a * sq;
 
   const tpForm = formatTurningPointForm(a, h, k, { colorCoded: true });
   const expForm = formatQuadraticExpanded(a, b, c, { colorCoded: true });
+  const aPrefix = a === -1 ? '-' : `${a}`;
 
   const steps: WorkedStep[] = [
-    ...(a === -1
+    ...(a !== 1
       ? [
           {
             id: 'cs-0',
-            title: 'Factor out -1 from the x² and x terms',
-            math: `y = -(x^2 ${bInner >= 0 ? `+ ${bInner}x` : `- ${Math.abs(bInner)}x`}) ${c === 0 ? '' : c > 0 ? `+ ${c}` : `- ${Math.abs(c)}`}`,
-            explanation:
-              'Completing the square works directly on a monic x² inside brackets. Factor -1 out of the first two terms first.',
-            trap: 'Flip the sign of the x-term inside the bracket! -1 × (-2x) = +2x.',
+            title: `Factor out ${a} from the x² and x terms`,
+            math: `y = ${aPrefix}\\left(x^2 ${bInner >= 0 ? `+ ${bInner}x` : `- ${Math.abs(bInner)}x`}\\right) ${c === 0 ? '' : c > 0 ? `+ ${c}` : `- ${Math.abs(c)}`}`,
+            explanation: `Completing the square works directly on a monic x² inside brackets. Factor ${a} out of the first two terms first.`,
+            trap:
+              a < 0
+                ? 'Flip the sign of the x-term inside the bracket when factoring out a negative!'
+                : `Divide BOTH the x² and x coefficients by ${a}.`,
           },
         ]
       : []),
@@ -596,7 +793,7 @@ export function generateCompletingSquareQuestion(
       math:
         a === 1
           ? `y = \\underbrace{(x^2 ${bInner >= 0 ? `+ ${bInner}x` : `- ${Math.abs(bInner)}x`} + ${sq})}_{\\text{perfect square}} - ${sq} ${c === 0 ? '' : c > 0 ? `+ ${c}` : `- ${Math.abs(c)}`}`
-          : `y = -\\left[(x^2 ${bInner >= 0 ? `+ ${bInner}x` : `- ${Math.abs(bInner)}x`} + ${sq}) - ${sq}\\right] ${c === 0 ? '' : c > 0 ? `+ ${c}` : `- ${Math.abs(c)}`}`,
+          : `y = ${aPrefix}\\left[(x^2 ${bInner >= 0 ? `+ ${bInner}x` : `- ${Math.abs(bInner)}x`} + ${sq}) - ${sq}\\right] ${c === 0 ? '' : c > 0 ? `+ ${c}` : `- ${Math.abs(c)}`}`,
       explanation: 'Adding and subtracting the same number changes nothing overall (it adds 0).',
       microSteps:
         a === 1
@@ -606,12 +803,12 @@ export function generateCompletingSquareQuestion(
             ]
           : [
               `Group first three terms inside bracket: (x ${halfB >= 0 ? `+ ${halfB}` : `- ${Math.abs(halfB)}`})²`,
-              `Multiply -1 through -${sq}: -(-${sq}) = +${sq}`,
-              `Combine constants: ${fmtSumTerms([sq, c])} = ${k}`,
+              `Multiply ${a} through -${sq}: ${a} × (-${sq}) = ${-aSq > 0 ? `+${-aSq}` : -aSq}`,
+              `Combine constants: ${fmtSumTerms([-aSq, c])} = ${k}`,
             ],
       trap:
-        a === -1
-          ? `Remember the -1 outside the square brackets multiplies -${sq} to become +${sq}!`
+        a !== 1
+          ? `Remember the ${a} outside the square brackets multiplies -${sq} to become ${-aSq > 0 ? `+${-aSq}` : -aSq}!`
           : undefined,
     },
     {
@@ -626,7 +823,10 @@ export function generateCompletingSquareQuestion(
     id: makeUid('csq', rng),
     skillId: 'completingSquare',
     skillLabel: 'Completing the Square & Turning Point',
-    tag: a === -1 ? 'Negative Coefficient (a = -1)' : 'Monic Completing the Square',
+    tag:
+      a === 1
+        ? 'Monic Completing the Square'
+        : `Non-Monic (a = ${a})`,
     prompt: 'Complete the square to find the coordinates of the turning point (h, k).',
     promptMath: expForm,
     answerSpec: {
@@ -639,7 +839,10 @@ export function generateCompletingSquareQuestion(
       },
     },
     placeholder: 'e.g. (2, -5)',
-    hint1: `Take half of the x-coefficient (${a === -1 ? bInner : b}), square it, then add and subtract it.`,
+    hint1:
+      a === 1
+        ? `Take half of the x-coefficient (${b}), square it, then add and subtract it.`
+        : `Factor ${a} out of the first two terms first, then halve ${bInner}.`,
     hint2: `The turning point form becomes $${formatTurningPointForm(a, h, k)}$. Set the bracket to 0 for h!`,
     steps,
     finalAnswerMath: `\\text{Turning point } ${formatCoordinate(h, k)}`,
@@ -733,22 +936,88 @@ export function generateDiscriminantFormulaQuestion(
     };
   }
 
-  // Solve using quadratic formula (guaranteed clean interesting cases: surd, repeated, no real, or integer)
-  const cases = [
-    { a: 1, b: -4, c: -1 }, // d=20 -> 2 ± sqrt5
-    { a: 1, b: 2, c: -5 }, // d=24 -> -1 ± sqrt6
-    { a: 1, b: -6, c: 2 }, // d=28 -> 3 ± sqrt7
-    { a: 2, b: -4, c: -3 }, // d=40 -> (2 ± sqrt10)/2
-    { a: 1, b: -6, c: 9 }, // d=0 -> 3
-    { a: 1, b: 4, c: 4 }, // d=0 -> -2
-    { a: 1, b: 2, c: 5 }, // d=-16 -> No real
-    { a: 2, b: -3, c: 4 }, // d=-23 -> No real
-    { a: 1, b: 3, c: -1 }, // d=13 -> (-3 ± sqrt13)/2
-    { a: 1, b: -5, c: 2 }, // d=17 -> (5 ± sqrt17)/2
-  ];
-  const chosen = pick(rng, cases);
-  // Optionally negate all coefficients cleanly or vary small shift
-  const { a, b, c } = chosen;
+  // Solve using quadratic formula — balanced 4-category procedural generation
+  const cat = randInt(rng, 0, 3);
+  let a = 1;
+  let b = -4;
+  let c = -1;
+
+  if (cat === 0) {
+    // Simplifiable surd (coeff > 1, radicand > 1)
+    let found = false;
+    for (let i = 0; i < 120; i++) {
+      const ta = pick(rng, [1, 2, -1]);
+      let tb = randInt(rng, -8, 8);
+      if (tb === 0) tb = 2;
+      const tc = randInt(rng, -8, 8);
+      const td = discriminant(ta, tb, tc);
+      if (td > 0 && td <= 80 && !isPerfectSquare(td) && simplifySurd(td).coeff > 1) {
+        a = ta;
+        b = tb;
+        c = tc;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      a = 1;
+      b = -4;
+      c = -1;
+    }
+  } else if (cat === 1) {
+    // Irreducible surd (coeff === 1, radicand > 1)
+    let found = false;
+    for (let i = 0; i < 120; i++) {
+      const ta = pick(rng, [1, 2, -1]);
+      let tb = randInt(rng, -8, 8);
+      if (tb === 0) tb = 3;
+      const tc = randInt(rng, -8, 8);
+      const td = discriminant(ta, tb, tc);
+      if (td > 0 && td <= 60 && !isPerfectSquare(td) && simplifySurd(td).coeff === 1) {
+        a = ta;
+        b = tb;
+        c = tc;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      a = 1;
+      b = 3;
+      c = -1;
+    }
+  } else if (cat === 2) {
+    // Repeated root (Δ = 0) constructed from s(mx - n)^2 = 0
+    const m = pick(rng, [1, 2]);
+    let n = randInt(rng, -5, 5);
+    while (n === 0) n = randInt(rng, -5, 5);
+    const s = pick(rng, [1, -1]);
+    a = s * m * m;
+    b = -2 * s * m * n;
+    c = s * n * n;
+  } else {
+    // No real solutions (Δ < 0)
+    let found = false;
+    for (let i = 0; i < 120; i++) {
+      const ta = pick(rng, [1, 2, -1]);
+      const tb = randInt(rng, -6, 6);
+      const tc = randInt(rng, -8, 8);
+      const td = discriminant(ta, tb, tc);
+      if (td < 0 && td >= -60) {
+        a = ta;
+        b = tb;
+        c = tc;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      a = 1;
+      b = 2;
+      c = 5;
+    }
+  }
+
   const d = discriminant(a, b, c);
   const roots = exactRoots(a, b, c);
   const canonical = formatExactQuadRootsCanonical(a, b, c);
@@ -797,8 +1066,8 @@ export function generateDiscriminantFormulaQuestion(
               d === 0
                 ? 'Since √0 = 0, both + and - give the single repeated root.'
                 : surd.coeff > 1
-                  ? `Simplify √${d} = ${surd.coeff}√${surd.radicand}, then divide EVERY term in the numerator and denominator by any common factor.`
-                  : 'Express in simplest exact VCE form (keep the square root exact rather than rounding to decimals).',
+                  ? `Simplify √${d} = ${surd.coeff}√${surd.radicand}, then divide EVERY term in the numerator and denominator by any common factor${a < 0 ? ' (and cancel any minus sign in the denominator cleanly)' : ''}.`
+                  : `Express in simplest exact VCE form (keep the square root exact rather than rounding to decimals)${a < 0 ? ' — divide through by the negative sign in the denominator so it is positive' : ''}.`,
             trap:
               surd.coeff > 1
                 ? 'Never cancel a factor with only ONE part of the numerator — you must divide BOTH the lead number and the surd coefficient!'
@@ -866,14 +1135,14 @@ export function generateDiscriminantFormulaQuestion(
 export function generateSketchingQuestion(rng: () => number = Math.random): GeneratedQuestion {
   // Construct integer-grid-friendly parabola
   for (let attempt = 0; attempt < 50; attempt++) {
-    const a = pick(rng, [1, -1]);
+    const a = pick(rng, [1, -1, 1, -1, 2, -2]);
     const h = randInt(rng, -3, 3);
     const kind = pick(rng, ['two', 'two', 'one', 'none'] as const);
     let k: number;
     let xIntercepts: number[];
 
     if (kind === 'two') {
-      const d = pick(rng, [1, 2, 3]);
+      const d = Math.abs(a) === 2 ? pick(rng, [1, 2]) : pick(rng, [1, 2, 3]);
       k = -a * d * d;
       xIntercepts = [h - d, h + d].sort((u, v) => u - v);
     } else if (kind === 'one') {
@@ -919,7 +1188,7 @@ export function generateSketchingQuestion(rng: () => number = Math.random): Gene
                 : `${formatFactorisedForm(a, xIntercepts[0], xIntercepts[1], { lhs: '', rhs: '0' })} \\implies (${xIntercepts[0]}, 0) \\text{ and } (${xIntercepts[1]}, 0)`,
           explanation:
             xIntercepts.length === 0
-              ? 'Since the discriminant is negative (or vertex opens away from the x-axis), the curve never touches the x-axis.'
+              ? `Since the discriminant is negative (or vertex opens away from the x-axis), the curve never touches the x-axis.${h !== 0 ? ` VCE tip: plot the mirror point (${2 * h}, ${c}) across x = ${h} to show symmetry clearly!` : ''}`
               : 'Factorise and use the Null Factor Law to find where y = 0.',
         },
         {

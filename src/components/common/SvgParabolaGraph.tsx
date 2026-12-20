@@ -79,6 +79,9 @@ export interface SvgParabolaGraphProps {
   targetCurve?: { a: number; b: number; c: number; label?: string };
   previewCurve?: { a: number; b: number; c: number; label?: string };
   linearOverlay?: { m: number; q: number; label?: string };
+  xAxisLabel?: string;
+  yAxisLabel?: string;
+  domainClip?: [number, number];
   onGridClick?: (x: number, y: number) => void;
   snapToInt?: boolean;
   caption?: string;
@@ -105,6 +108,9 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
   targetCurve,
   previewCurve,
   linearOverlay,
+  xAxisLabel = 'x',
+  yAxisLabel = 'y',
+  domainClip,
   onGridClick,
   snapToInt = true,
   caption,
@@ -135,13 +141,21 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
     return [Number(rawX.toFixed(1)), Number(rawY.toFixed(1))];
   };
 
-  const buildQuadraticPath = (ca: number, cb: number, cc: number): string => {
+  const buildQuadraticPath = (
+    ca: number,
+    cb: number,
+    cc: number,
+    clipRange?: [number, number]
+  ): string => {
+    const startX = clipRange ? Math.max(xMin, clipRange[0]) : xMin;
+    const endX = clipRange ? Math.min(xMax, clipRange[1]) : xMax;
+    if (endX <= startX) return '';
     const steps = 220;
     const cmds: string[] = [];
     const yMargin = (yMax - yMin) * 1.5;
     let penDown = false;
     for (let i = 0; i <= steps; i++) {
-      const x = xMin + ((xMax - xMin) * i) / steps;
+      const x = startX + ((endX - startX) * i) / steps;
       const y = evalQuadratic(ca, cb, cc, x);
       if (y < yMin - yMargin || y > yMax + yMargin) {
         penDown = false;
@@ -241,7 +255,7 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
     }
   };
 
-  const mainPath = showMainCurve ? buildQuadraticPath(a, b, c) : '';
+  const mainPath = showMainCurve ? buildQuadraticPath(a, b, c, domainClip) : '';
   const ghostPath = showGhostParent ? buildQuadraticPath(1, 0, 0) : '';
   const targetPath = targetCurve ? buildQuadraticPath(targetCurve.a, targetCurve.b, targetCurve.c) : '';
   const previewPath = previewCurve ? buildQuadraticPath(previewCurve.a, previewCurve.b, previewCurve.c) : '';
@@ -393,7 +407,7 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
     return { lx: best.lx, ly: best.ly, anchor: best.anchor };
   });
 
-  const hasLegend = !!(showGhostParent || targetCurve || previewCurve || linearOverlay);
+  const hasLegend = !!(showGhostParent || targetCurve || previewCurve || linearOverlay || domainClip);
 
   return (
     <div className="svg-graph-card">
@@ -460,22 +474,23 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
 
         {/* Axis labels */}
         <text
-          x={width - pad + 10}
-          y={axisOriginY + 4}
-          fontSize="12"
+          x={xAxisLabel.length > 2 ? width - 4 : width - pad + 10}
+          y={xAxisLabel.length > 2 ? axisOriginY - 8 : axisOriginY + 4}
+          textAnchor={xAxisLabel.length > 2 ? 'end' : 'start'}
+          fontSize="11.5"
           fontWeight="700"
           fill="#334155"
         >
-          x
+          {xAxisLabel}
         </text>
         <text
           x={axisOriginX + 8}
           y={pad - 10}
-          fontSize="12"
+          fontSize="11.5"
           fontWeight="700"
           fill="#334155"
         >
-          y
+          {yAxisLabel}
         </text>
 
         {/* Tick labels */}
@@ -567,6 +582,24 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
               strokeLinecap="round"
             />
           )}
+
+          {showMainCurve &&
+            domainClip &&
+            domainClip.map((dx, i) => {
+              const dy = evalQuadratic(a, b, c, dx);
+              if (dx < xMin || dx > xMax || dy < yMin || dy > yMax) return null;
+              return (
+                <circle
+                  key={`dom-end-${i}`}
+                  cx={toSvgX(dx)}
+                  cy={toSvgY(dy)}
+                  r="4"
+                  fill={mainCurveColor}
+                  stroke="#FFFFFF"
+                  strokeWidth="1.4"
+                />
+              );
+            })}
         </g>
 
         {/* Combined distinct-shape feature & extra markers with collision-free labels */}
@@ -645,6 +678,15 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
           {linearOverlay && (
             <span className="graph-legend-item" style={{ color: MATH_COLORS.x }}>
               <span className="swatch-line" /> {linearOverlay.label ?? 'Line overlay'}
+            </span>
+          )}
+          {domainClip && (
+            <span className="graph-legend-item" style={{ color: mainCurveColor }}>
+              <span
+                className="swatch-shape swatch-circle"
+                style={{ background: mainCurveColor, width: 8, height: 8 }}
+              />{' '}
+              Domain: [{formatNumber(domainClip[0])}, {formatNumber(domainClip[1])}]
             </span>
           )}
         </div>
