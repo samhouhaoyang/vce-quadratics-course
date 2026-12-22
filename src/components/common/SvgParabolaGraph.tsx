@@ -114,7 +114,7 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
   onGridClick,
   snapToInt = true,
   caption,
-  mainCurveColor = '#1D4ED8',
+  mainCurveColor = '#4338CA',
   width = 440,
   height = 340,
 }) => {
@@ -438,10 +438,10 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
         </defs>
 
         {/* Subtle grid background */}
-        <rect x={pad} y={pad} width={plotW} height={plotH} fill="#FCFBF9" stroke="#E5E2DC" />
+        <rect x={pad} y={pad} width={plotW} height={plotH} fill="#FAFCFF" stroke="#D7E2F0" rx="6" />
 
         {/* Grid lines */}
-        <g stroke="#ECE8E0" strokeWidth="1">
+        <g stroke="#E7EEF8" strokeWidth="1">
           {gridXs.map((x) => (
             <line key={`gx-${x}`} x1={toSvgX(x)} y1={pad} x2={toSvgX(x)} y2={height - pad} />
           ))}
@@ -452,24 +452,36 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
 
         {/* Axes */}
         {yMin <= 0 && yMax >= 0 && (
-          <line
-            x1={pad}
-            y1={toSvgY(0)}
-            x2={width - pad}
-            y2={toSvgY(0)}
-            stroke="#475569"
-            strokeWidth="1.6"
-          />
+          <>
+            <line
+              x1={pad}
+              y1={toSvgY(0)}
+              x2={width - pad}
+              y2={toSvgY(0)}
+              stroke="#475569"
+              strokeWidth="1.6"
+            />
+            <polygon
+              points={`${width - pad + 1},${toSvgY(0)} ${width - pad - 5},${toSvgY(0) - 3.5} ${width - pad - 5},${toSvgY(0) + 3.5}`}
+              fill="#475569"
+            />
+          </>
         )}
         {xMin <= 0 && xMax >= 0 && (
-          <line
-            x1={toSvgX(0)}
-            y1={pad}
-            x2={toSvgX(0)}
-            y2={height - pad}
-            stroke="#475569"
-            strokeWidth="1.6"
-          />
+          <>
+            <line
+              x1={toSvgX(0)}
+              y1={pad}
+              x2={toSvgX(0)}
+              y2={height - pad}
+              stroke="#475569"
+              strokeWidth="1.6"
+            />
+            <polygon
+              points={`${toSvgX(0)},${pad - 1} ${toSvgX(0) - 3.5},${pad + 5} ${toSvgX(0) + 3.5},${pad + 5}`}
+              fill="#475569"
+            />
+          </>
         )}
 
         {/* Axis labels */}
@@ -578,7 +590,7 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
               d={mainPath}
               fill="none"
               stroke={mainCurveColor}
-              strokeWidth="2.8"
+              strokeWidth="3"
               strokeLinecap="round"
             />
           )}
@@ -637,8 +649,8 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
               cx={toSvgX(hoverPt[0])}
               cy={toSvgY(hoverPt[1])}
               r="5"
-              fill="rgba(29, 78, 216, 0.25)"
-              stroke="#1D4ED8"
+              fill="rgba(67, 56, 202, 0.22)"
+              stroke="#4338CA"
               strokeWidth="1.5"
             />
             <text
@@ -647,7 +659,7 @@ export const SvgParabolaGraph: React.FC<SvgParabolaGraphProps> = ({
               textAnchor={hoverPt[0] > xMax - 2 ? 'end' : 'start'}
               fontSize="11"
               fontWeight="700"
-              fill="#1D4ED8"
+              fill="#4338CA"
               stroke="#ffffff"
               strokeWidth="3"
               paintOrder="stroke"

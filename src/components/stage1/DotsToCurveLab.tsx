@@ -27,13 +27,13 @@ function sampleDots(
 ): GraphMarker[] {
   if (!Number.isFinite(count)) return [];
   if (count === 1) {
-    return [{ x: 0, y: evalQuadratic(a, b, c, 0), color: '#1D4ED8', kind: 'point' }];
+    return [{ x: 0, y: evalQuadratic(a, b, c, 0), color: '#4338CA', kind: 'point' }];
   }
   const pts: GraphMarker[] = [];
   for (let i = 0; i < count; i++) {
     const x = xMin + ((xMax - xMin) * i) / (count - 1);
     const y = evalQuadratic(a, b, c, x);
-    pts.push({ x, y, color: a === 0 ? '#0D9488' : '#1D4ED8', kind: 'point' });
+    pts.push({ x, y, color: a === 0 ? '#0F766E' : '#4338CA', kind: 'point' });
   }
   return pts;
 }
@@ -157,7 +157,7 @@ export const DotsToCurveLab: React.FC<DotsToCurveLabProps> = ({ onInteract }) =>
             <span>61</span>
             <span>∞ curve</span>
           </div>
-          <div className="feedback-box success" style={{ marginTop: '10px', background: '#EFF6FF', color: '#1E3A8A', borderColor: '#BFDBFE' }}>
+          <div className="feedback-box success" style={{ marginTop: '10px', background: '#EEF2FF', color: '#312E81', borderColor: '#C7D2FE' }}>
             {DENSITY_EXPLANATIONS[densityIdx]}
           </div>
         </div>
@@ -177,7 +177,7 @@ export const DotsToCurveLab: React.FC<DotsToCurveLabProps> = ({ onInteract }) =>
                 yMin={-8}
                 yMax={8}
                 showMainCurve={isContinuous}
-                mainCurveColor="#0D9488"
+                mainCurveColor="#0F766E"
                 extraPoints={sampleDots(count, 0, 2, -1)}
                 caption="Constant step of +2 every time x increases by 1 → Straight Line."
               />
@@ -198,7 +198,7 @@ export const DotsToCurveLab: React.FC<DotsToCurveLabProps> = ({ onInteract }) =>
                 yMin={-8}
                 yMax={8}
                 showMainCurve={isContinuous}
-                mainCurveColor="#1D4ED8"
+                mainCurveColor="#4338CA"
                 extraPoints={sampleDots(count, 1, 0, -2)}
                 caption="Step size itself changes steadily (-3, -1, +1, +3, +5 for x = -2 to 3) → Smooth Symmetric Parabola."
               />
@@ -218,7 +218,7 @@ export const DotsToCurveLab: React.FC<DotsToCurveLabProps> = ({ onInteract }) =>
 
         <div className="grid-2">
           <div className="card-subtle">
-            <strong style={{ color: '#0D9488' }}>Linear (<MathInline math="y = 2x - 1" />)</strong>
+            <strong style={{ color: '#0F766E' }}>Linear (<MathInline math="y = 2x - 1" />)</strong>
             <table className="data-table" style={{ marginTop: '8px' }}>
               <thead>
                 <tr>
@@ -240,7 +240,7 @@ export const DotsToCurveLab: React.FC<DotsToCurveLabProps> = ({ onInteract }) =>
           </div>
 
           <div className="card-subtle">
-            <strong style={{ color: '#1D4ED8' }}>Quadratic (<MathInline math="y = x^2 - 2" />)</strong>
+            <strong style={{ color: '#4338CA' }}>Quadratic (<MathInline math="y = x^2 - 2" />)</strong>
             <table className="data-table" style={{ marginTop: '8px' }}>
               <thead>
                 <tr>

@@ -109,12 +109,26 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-stage={stage}>
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand-group">
             <div className="brand-logo" aria-hidden="true">
-              x²
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M3 16 H21"
+                  stroke="rgba(255,255,255,0.35)"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M4 6 Q12 22 20 6"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                />
+                <circle cx="12" cy="14" r="2.3" fill="#A5F3FC" />
+              </svg>
             </div>
             <div>
               <span className="brand-title">Quadratics Unlocked</span>

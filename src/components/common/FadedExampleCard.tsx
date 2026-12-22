@@ -53,8 +53,9 @@ export const FadedExampleCard: React.FC<FadedExampleCardProps> = ({
     <div
       className="card"
       style={{
+        borderWidth: '1.5px',
         borderColor: passed ? 'var(--success-border)' : 'var(--accent-primary-border)',
-        background: '#FAFBFD',
+        background: 'linear-gradient(180deg, #F8FAFF 0%, #FFFFFF 100%)',
       }}
     >
       <div

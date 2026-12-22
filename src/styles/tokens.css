@@ -1,20 +1,27 @@
 :root {
-  /* Surface & ink palette — warm editorial */
-  --bg-page: #F8F7F4;
+  /* Surface & ink palette — Luminous Mathematical Studio */
+  --bg-page: #F5F7FC;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #F2EFE9;
-  --bg-muted: #EAE6DE;
-  --border-subtle: #E5E2DC;
-  --border-strong: #CFC9BE;
+  --bg-subtle: #F3F6FC;
+  --bg-muted: #E8EEF7;
+  --border-subtle: #E1E7F2;
+  --border-strong: #C9D3E5;
 
-  --ink-primary: #1E293B;
-  --ink-secondary: #475569;
+  --ink-primary: #0F172A;
+  --ink-secondary: #42526B;
   --ink-muted: #526075;
 
-  /* Brand & stage accent */
-  --accent-primary: #1D4ED8;
-  --accent-primary-soft: #EFF6FF;
-  --accent-primary-border: #BFDBFE;
+  /* Brand & primary accent — Royal Indigo */
+  --accent-primary: #4338CA;
+  --accent-primary-hover: #3730A3;
+  --accent-primary-soft: #EEF2FF;
+  --accent-primary-border: #C7D2FE;
+
+  /* Dynamic per-stage defaults (overridden by [data-stage=...]) */
+  --stage-accent: #4338CA;
+  --stage-soft: #EEF2FF;
+  --stage-border: #C7D2FE;
+  --stage-glow: rgba(79, 70, 229, 0.09);
 
   /* Semantic feedback */
   --success-bg: #ECFDF5;
@@ -37,7 +44,7 @@
   --micro-ink: #166534;
   --micro-border: #BBF7D0;
 
-  /* Mathematical colour coding — WCAG AA >= 4.5:1 on #F2EFE9 */
+  /* Mathematical colour coding — WCAG AA >= 4.5:1 */
   --math-a: #BE123C;
   --math-b: #9A4806;
   --math-c: #046C4E;
@@ -47,14 +54,15 @@
   --math-y: #3730A3;
 
   /* Typography */
+  --font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Radii & shadows */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.07);
-  --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.14);
+  /* Radii & layered shadows */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 4px 14px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(67, 56, 202, 0.04);
+  --shadow-lg: 0 20px 44px -8px rgba(15, 23, 42, 0.16), 0 6px 18px -6px rgba(15, 23, 42, 0.08);
 }

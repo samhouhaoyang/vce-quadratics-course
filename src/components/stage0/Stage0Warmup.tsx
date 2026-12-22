@@ -223,7 +223,7 @@ export const Stage0Warmup: React.FC<Stage0WarmupProps> = ({
                     marginTop: '12px',
                     padding: '14px 16px',
                     borderRadius: 'var(--radius-md)',
-                    background: '#FAF9F5',
+                    background: 'var(--bg-subtle)',
                     border: '1px solid var(--border-subtle)',
                   }}
                 >
